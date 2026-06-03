@@ -19,18 +19,58 @@
 
 Training data, excluding the fully empty row:
 
-| Churn | Records |
-| --- | ---: |
-| `0` | 190,833 |
-| `1` | 249,999 |
+| Split | Churn | Records | Churn Rate |
+| --- | --- | ---: | ---: |
+| Training | `0` | 190,833 | 43.29% |
+| Training | `1` | 249,999 | 56.71% |
 
 Testing data:
 
-| Churn | Records |
-| --- | ---: |
-| `0` | 33,881 |
-| `1` | 30,493 |
+| Split | Churn | Records | Churn Rate |
+| --- | --- | ---: | ---: |
+| Testing | `0` | 33,881 | 52.63% |
+| Testing | `1` | 30,493 | 47.37% |
 
 ## Cleaning Action
 
-The first data cleaning step should remove the fully empty training row before feature analysis or modeling.
+The reusable cleaning pipeline now:
+
+- Standardizes source column names to snake case.
+- Removes fully empty rows.
+- Enforces the expected 12-column order.
+- Converts `customer_id` and `churn` to integer dtype.
+- Rejects churn values outside `0` and `1`.
+- Keeps `customer_id` as an identifier, not a model feature.
+
+Cleaned row counts:
+
+| Split | Clean Rows | Columns |
+| --- | ---: | ---: |
+| Training | 440,832 | 12 |
+| Testing | 64,374 | 12 |
+
+## Numeric Range Check
+
+Training data after cleaning:
+
+| Feature | Min | Mean | Max |
+| --- | ---: | ---: | ---: |
+| `age` | 18 | 39.37 | 65 |
+| `tenure` | 1 | 31.26 | 60 |
+| `usage_frequency` | 1 | 15.81 | 30 |
+| `support_calls` | 0 | 3.60 | 10 |
+| `payment_delay` | 0 | 12.97 | 30 |
+| `total_spend` | 100 | 631.62 | 1,000 |
+| `last_interaction` | 1 | 14.48 | 30 |
+
+## Train/Test Drift Observation
+
+The most important Iteration 1 data reliability issue is the `contract_length` pattern:
+
+| Contract Length | Training Records | Training Churn Rate | Testing Records | Testing Churn Rate |
+| --- | ---: | ---: | ---: | ---: |
+| Monthly | 87,104 | 100.00% | 22,130 | 51.61% |
+| Annual | 177,198 | 46.08% | 21,410 | 46.22% |
+| Quarterly | 176,530 | 46.03% | 20,834 | 44.05% |
+
+This suggests possible train/test drift or a data-generation artifact. Iteration 2 modeling should monitor whether `contract_length` dominates model behavior and whether validation metrics remain stable when this feature is included.
