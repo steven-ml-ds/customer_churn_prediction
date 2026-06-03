@@ -21,10 +21,11 @@ from churn_prediction.explainability import mean_absolute_shap_values, save_shap
 from churn_prediction.features import split_features_target
 from churn_prediction.modeling import (
     DEFAULT_THRESHOLDS,
-    build_candidate_models,
+    build_tuned_candidate_models,
     build_threshold_table,
     evaluate_predictions,
     predict_positive_probability,
+    select_best_candidate,
     select_threshold,
 )
 
@@ -34,6 +35,7 @@ FIG_DIR = ROOT / "reports" / "figures"
 REPORT_PATH = ROOT / "reports" / "modeling_summary.md"
 MODEL_COMPARISON_PATH = ROOT / "reports" / "model_comparison.csv"
 THRESHOLD_ANALYSIS_PATH = ROOT / "reports" / "threshold_analysis.csv"
+TUNING_RESULTS_PATH = ROOT / "reports" / "tuning_results.csv"
 NOTEBOOK_PATH = ROOT / "notebooks" / "02_modeling_explainability.ipynb"
 RECALL_FLOOR = 0.75
 RANDOM_STATE = 42
@@ -67,7 +69,7 @@ def fit_and_select_model(
     rows = []
     fitted_models = {}
     threshold_tables = {}
-    for model_name, model in build_candidate_models(random_state=RANDOM_STATE).items():
+    for candidate_name, model in build_tuned_candidate_models(random_state=RANDOM_STATE).items():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model.fit(x_train, y_train)
@@ -85,11 +87,16 @@ def fit_and_select_model(
             threshold=0.50,
         )
 
-        fitted_models[model_name] = model
-        threshold_tables[model_name] = threshold_table.assign(model_name=model_name)
+        model_family = candidate_name.split("__", maxsplit=1)[0]
+        fitted_models[candidate_name] = model
+        threshold_tables[candidate_name] = threshold_table.assign(
+            candidate_name=candidate_name,
+            model_name=model_family,
+        )
         rows.append(
             {
-                "model_name": model_name,
+                "candidate_name": candidate_name,
+                "model_name": model_family,
                 "validation_roc_auc": validation_at_default["roc_auc"],
                 "validation_pr_auc": validation_at_default["pr_auc"],
                 "validation_precision_0_50": validation_at_default["precision"],
@@ -103,19 +110,32 @@ def fit_and_select_model(
             }
         )
 
-    comparison = pd.DataFrame(rows).sort_values(
+    tuning_results = pd.DataFrame(rows).sort_values(
         ["selected_validation_f1", "selected_validation_recall", "validation_pr_auc"],
         ascending=[False, False, False],
     )
-    selected_row = comparison.iloc[0].to_dict()
-    selected_model_name = selected_row["model_name"]
+    selected_row = select_best_candidate(tuning_results, recall_floor=RECALL_FLOOR)
+    selected_candidate_name = selected_row["candidate_name"]
+    comparison = (
+        tuning_results.sort_values(
+            ["selected_validation_f1", "selected_validation_recall", "validation_pr_auc"],
+            ascending=[False, False, False],
+        )
+        .groupby("model_name", as_index=False)
+        .first()
+        .sort_values(
+            ["selected_validation_f1", "selected_validation_recall", "validation_pr_auc"],
+            ascending=[False, False, False],
+        )
+    )
     selected_state = {
-        "model": fitted_models[selected_model_name],
+        "model": fitted_models[selected_candidate_name],
         "row": selected_row,
         "validation_df": validation_df,
         "fitted_models": fitted_models,
+        "tuning_results": tuning_results,
     }
-    threshold_analysis = threshold_tables[selected_model_name].copy()
+    threshold_analysis = threshold_tables[selected_candidate_name].copy()
     return comparison, threshold_analysis, selected_state
 
 
@@ -168,6 +188,31 @@ def plot_threshold_recall_f1(threshold_analysis: pd.DataFrame) -> None:
     ax.legend()
     fig.tight_layout()
     fig.savefig(FIG_DIR / "threshold_recall_f1.png", dpi=160)
+    plt.close(fig)
+
+
+def plot_tuning_recall_f1(tuning_results: pd.DataFrame) -> None:
+    plot_data = tuning_results.copy()
+    plot_data["rank"] = range(1, len(plot_data) + 1)
+    fig, ax = plt.subplots(figsize=(10, 5))
+    sns.scatterplot(
+        data=plot_data,
+        x="selected_validation_recall",
+        y="selected_validation_f1",
+        hue="model_name",
+        style="model_name",
+        s=80,
+        ax=ax,
+    )
+    ax.axvline(RECALL_FLOOR, color="#555555", linestyle="--", linewidth=1, label="Recall floor")
+    ax.set_title("Tuned Candidates: Validation Recall vs F1")
+    ax.set_xlabel("Selected Validation Recall")
+    ax.set_ylabel("Selected Validation F1")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.legend(title="")
+    fig.tight_layout()
+    fig.savefig(FIG_DIR / "tuning_recall_f1.png", dpi=160)
     plt.close(fig)
 
 
@@ -281,6 +326,12 @@ def write_modeling_summary(
     shap_summary: pd.DataFrame,
 ) -> None:
     selected = selected_state["row"]
+    threshold_window = threshold_analysis[
+        threshold_analysis["threshold"].between(
+            max(0.01, selected["selected_threshold"] - 0.05),
+            min(0.99, selected["selected_threshold"] + 0.05),
+        )
+    ]
     lines = [
         "# Modeling Summary",
         "",
@@ -292,7 +343,8 @@ def write_modeling_summary(
         "",
         "## Selected Model",
         "",
-        f"- Validation-selected model: `{selected['model_name']}`.",
+        f"- Validation-selected candidate: `{selected['candidate_name']}`.",
+        f"- Model family: `{selected['model_name']}`.",
         f"- Selected threshold: `{selected['selected_threshold']:.2f}`.",
         f"- Validation precision/recall/F1: `{selected['selected_validation_precision']:.3f}` / `{selected['selected_validation_recall']:.3f}` / `{selected['selected_validation_f1']:.3f}`.",
         f"- Test precision/recall/F1: `{test_metrics['precision']:.3f}` / `{test_metrics['recall']:.3f}` / `{test_metrics['f1']:.3f}`.",
@@ -302,9 +354,16 @@ def write_modeling_summary(
         "",
         dataframe_to_markdown(comparison),
         "",
-        "## Threshold Analysis for Selected Model",
+        "## Tuning Summary",
         "",
-        dataframe_to_markdown(threshold_analysis),
+        f"- Tuned candidates evaluated: `{len(selected_state['tuning_results'])}`.",
+        f"- Recall floor: `{RECALL_FLOOR:.2f}`.",
+        "- Candidate selection first filters to candidates whose selected validation recall meets the recall floor.",
+        "- If Logistic Regression is within 0.005 validation F1 of the best candidate, the simpler model is preferred for interpretability and stability.",
+        "",
+        "## Threshold Analysis Near Selected Threshold",
+        "",
+        dataframe_to_markdown(threshold_window),
         "",
         "## Contract Sanity Check",
         "",
@@ -364,6 +423,7 @@ def write_notebook() -> None:
             markdown(
                 "## Outputs\n\n"
                 "- `reports/model_comparison.csv`\n"
+                "- `reports/tuning_results.csv`\n"
                 "- `reports/threshold_analysis.csv`\n"
                 "- `reports/modeling_summary.md`\n"
                 "- Modeling, contract sanity-check, and SHAP figures under `reports/figures/`"
@@ -401,8 +461,10 @@ def main() -> None:
     test_metrics = evaluate_selected_on_test(selected_state, test_df)
 
     comparison.to_csv(MODEL_COMPARISON_PATH, index=False)
+    selected_state["tuning_results"].to_csv(TUNING_RESULTS_PATH, index=False)
     threshold_analysis.to_csv(THRESHOLD_ANALYSIS_PATH, index=False)
     plot_model_comparison(comparison)
+    plot_tuning_recall_f1(selected_state["tuning_results"])
     plot_threshold_recall_f1(threshold_analysis)
     plot_confusion_matrix(test_metrics)
     plot_precision_recall_curve(test_metrics)
@@ -422,10 +484,12 @@ def main() -> None:
     )
     write_notebook()
 
+    print(f"Selected candidate: {selected_state['row']['candidate_name']}")
     print(f"Selected model: {selected_state['row']['model_name']}")
     print(f"Selected threshold: {selected_state['row']['selected_threshold']:.2f}")
     print(f"Test F1: {test_metrics['f1']:.3f}")
     print(f"Wrote {MODEL_COMPARISON_PATH.relative_to(ROOT)}")
+    print(f"Wrote {TUNING_RESULTS_PATH.relative_to(ROOT)}")
     print(f"Wrote {THRESHOLD_ANALYSIS_PATH.relative_to(ROOT)}")
     print(f"Wrote {REPORT_PATH.relative_to(ROOT)}")
     print(f"Wrote {NOTEBOOK_PATH.relative_to(ROOT)}")

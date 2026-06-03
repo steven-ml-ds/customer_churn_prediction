@@ -19,7 +19,7 @@ from xgboost import XGBClassifier
 from churn_prediction.features import build_preprocessor
 
 
-DEFAULT_THRESHOLDS = np.round(np.arange(0.05, 1.0, 0.05), 2)
+DEFAULT_THRESHOLDS = np.round(np.arange(0.01, 1.0, 0.01), 2)
 
 
 def build_candidate_models(
@@ -60,6 +60,67 @@ def build_candidate_models(
             ]
         ),
     }
+
+
+def _format_float(value: float) -> str:
+    return str(value).replace(".", "_")
+
+
+def build_tuned_candidate_models(
+    random_state: int = 42,
+) -> Dict[str, Pipeline]:
+    """Return a compact deterministic set of tuned model candidate pipelines."""
+    candidates: Dict[str, Pipeline] = {}
+
+    for c_value in [0.1, 1.0, 3.0, 10.0]:
+        for class_weight in [None, "balanced"]:
+            weight_label = "balanced" if class_weight == "balanced" else "none"
+            candidates[f"logistic_regression__c_{_format_float(c_value)}__{weight_label}"] = Pipeline(
+                steps=[
+                    ("preprocessor", build_preprocessor()),
+                    (
+                        "model",
+                        LogisticRegression(
+                            C=c_value,
+                            max_iter=1000,
+                            solver="liblinear",
+                            class_weight=class_weight,
+                            random_state=random_state,
+                        ),
+                    ),
+                ]
+            )
+
+    scale_pos_weight = 2.76
+    for max_depth in [2, 3]:
+        for learning_rate in [0.03, 0.05]:
+            for n_estimators in [120, 200, 300]:
+                candidates[
+                    "xgboost"
+                    f"__depth_{max_depth}"
+                    f"__lr_{_format_float(learning_rate)}"
+                    f"__estimators_{n_estimators}"
+                    f"__spw_{_format_float(scale_pos_weight)}"
+                ] = Pipeline(
+                    steps=[
+                        ("preprocessor", build_preprocessor()),
+                        (
+                            "model",
+                            XGBClassifier(
+                                n_estimators=n_estimators,
+                                max_depth=max_depth,
+                                learning_rate=learning_rate,
+                                subsample=0.9,
+                                colsample_bytree=0.9,
+                                scale_pos_weight=scale_pos_weight,
+                                eval_metric="logloss",
+                                random_state=random_state,
+                                n_jobs=1,
+                            ),
+                        ),
+                    ]
+                )
+    return candidates
 
 
 def predict_positive_probability(model: Pipeline, features: pd.DataFrame) -> np.ndarray:
@@ -132,3 +193,31 @@ def select_threshold(
         "f1": float(selected["f1"]),
         "meets_recall_floor": bool(meets_floor),
     }
+
+
+def select_best_candidate(
+    results: pd.DataFrame,
+    recall_floor: float = 0.75,
+    preferred_model_name: str = "logistic_regression",
+    simplicity_margin: float = 0.005,
+) -> Dict[str, object]:
+    """Select the best candidate by validation F1 among rows meeting recall floor."""
+    eligible = results[results["selected_validation_recall"] >= recall_floor]
+    meets_floor = not eligible.empty
+    candidates = eligible if meets_floor else results
+    ranked = candidates.sort_values(
+        ["selected_validation_f1", "selected_validation_recall", "candidate_name"],
+        ascending=[False, False, True],
+    )
+    selected = ranked.iloc[0]
+    if preferred_model_name and "model_name" in ranked.columns:
+        best_f1 = float(selected["selected_validation_f1"])
+        preferred = ranked[
+            (ranked["model_name"] == preferred_model_name)
+            & (ranked["selected_validation_f1"] >= best_f1 - simplicity_margin)
+        ]
+        if not preferred.empty:
+            selected = preferred.iloc[0]
+    selected_dict = selected.to_dict()
+    selected_dict["meets_recall_floor"] = bool(meets_floor)
+    return selected_dict
