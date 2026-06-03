@@ -78,12 +78,16 @@ Training data, excluding one fully empty row:
 | `0` | 190,833 |
 | `1` | 249,999 |
 
+Training churn rate: 56.71%.
+
 Testing data:
 
 | Churn | Records |
 | --- | ---: |
 | `0` | 33,881 |
 | `1` | 30,493 |
+
+Testing churn rate: 47.37%.
 
 ### Target
 
@@ -187,6 +191,8 @@ customer_churn_prediction/
 ├── reports/
 │   ├── data_quality_summary.md
 │   └── figures/
+├── scripts/
+│   └── generate_iteration1_outputs.py
 ├── src/
 │   └── churn_prediction/
 │       ├── __init__.py
@@ -278,6 +284,54 @@ Explainability goals:
 - Connect model behavior back to business actions
 - Avoid treating the model as a black box
 
+## Iteration 1 Findings
+
+Iteration 1 completed the reproducible data cleaning and first-pass EDA foundation. The cleaned training set contains 440,832 records after removing one fully empty row, and the cleaned testing set contains 64,374 records.
+
+Reusable cleaning logic is implemented in `src/churn_prediction/data.py`, while `notebooks/01_data_cleaning_eda.ipynb` focuses on analysis and presentation. The script `scripts/generate_iteration1_outputs.py` regenerates the notebook and the portfolio figures.
+
+### Initial Churn Signals
+
+The strongest first-pass relationships in the training data are:
+
+| Feature | Direction | Training Signal |
+| --- | --- | ---: |
+| `support_calls` | More calls, higher churn | Correlation 0.5743 |
+| `total_spend` | Higher spend, lower churn | Correlation -0.4294 |
+| `payment_delay` | More delay, higher churn | Correlation 0.3121 |
+| `age` | Older customers, higher churn | Correlation 0.2184 |
+| `last_interaction` | Longer gap, higher churn | Correlation 0.1496 |
+
+Support calls show a particularly sharp pattern in training data: churn rises from about 30% for customers with 0-2 support calls to 94.71% at 5 support calls, and reaches 100% for 6 or more support calls.
+
+Payment delay also becomes a strong warning sign at the high end. In training data, churn is near 46-47% for delays from 0 to 20, then reaches 100% at delays of 25 and 30.
+
+### Train/Test Drift Note
+
+The most important data reliability finding is the `contract_length` split difference:
+
+| Contract Length | Training Records | Training Churn Rate | Testing Records | Testing Churn Rate |
+| --- | ---: | ---: | ---: | ---: |
+| Monthly | 87,104 | 100.00% | 22,130 | 51.61% |
+| Annual | 177,198 | 46.08% | 21,410 | 46.22% |
+| Quarterly | 176,530 | 46.03% | 20,834 | 44.05% |
+
+Because monthly contracts behave very differently across train and test, Iteration 2 should avoid overclaiming that `contract_length` is a stable causal driver. Modeling should compare validation behavior carefully and check whether the model leans too heavily on this feature.
+
+### EDA Figures
+
+![Target distribution](reports/figures/target_distribution.png)
+
+![Churn by contract length](reports/figures/churn_by_contract_length.png)
+
+![Churn by support calls](reports/figures/churn_by_support_calls.png)
+
+![Churn by payment delay](reports/figures/churn_by_payment_delay.png)
+
+![Churn by total spend](reports/figures/churn_by_total_spend.png)
+
+![Train/test drift summary](reports/figures/train_test_drift_summary.png)
+
 ## Retention Recommendation Framework
 
 Model outputs should be translated into customer retention actions.
@@ -347,13 +401,17 @@ Completed:
 - Unit tests added for data utility behavior
 - Initial validation identified one fully empty row in the training data
 - Initial data quality summary created at `reports/data_quality_summary.md`
+- Reproducible cleaning pipeline added with `clean_churn_dataset()` and `load_clean_data()`
+- EDA notebook completed at `notebooks/01_data_cleaning_eda.ipynb`
+- Iteration 1 figures generated under `reports/figures/`
+- Train/test drift documented for the monthly contract pattern
 
 Next steps:
 
-- Expand the first data cleaning and EDA notebook
-- Remove the fully empty training row in the processed dataset
-- Validate training and testing data quality
-- Produce initial churn analysis charts
+- Start Iteration 2 modeling with preprocessing pipelines
+- Compare baseline and tree-based models
+- Track whether `contract_length` creates unstable validation behavior
+- Add threshold analysis and SHAP explainability
 
 ## Success Criteria
 

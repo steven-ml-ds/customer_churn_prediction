@@ -5,7 +5,11 @@ from pathlib import Path
 import pandas as pd
 
 from churn_prediction.data import (
+    CLEAN_COLUMN_ORDER,
+    FEATURE_COLUMNS,
+    clean_churn_dataset,
     clean_column_name,
+    load_clean_data,
     load_raw_data,
     standardize_columns,
     validate_churn_dataset,
@@ -117,6 +121,64 @@ class DataUtilsTest(unittest.TestCase):
         self.assertEqual(test_df.shape, (1, 12))
         self.assertEqual(train_df.loc[0, "CustomerID"], 2)
         self.assertEqual(test_df.loc[0, "CustomerID"], 1)
+
+    def test_clean_churn_dataset_drops_empty_row_and_casts_identifiers(self):
+        frame = pd.DataFrame(
+            {
+                "CustomerID": [101.0, None, 102.0],
+                "Age": [30.0, None, 41.0],
+                "Gender": ["Female", None, "Male"],
+                "Tenure": [12.0, None, 25.0],
+                "Usage Frequency": [14.0, None, 7.0],
+                "Support Calls": [2.0, None, 8.0],
+                "Payment Delay": [3.0, None, 21.0],
+                "Subscription Type": ["Premium", None, "Basic"],
+                "Contract Length": ["Annual", None, "Monthly"],
+                "Total Spend": [650.0, None, 220.0],
+                "Last Interaction": [5.0, None, 18.0],
+                "Churn": [0.0, None, 1.0],
+            }
+        )
+
+        cleaned = clean_churn_dataset(frame)
+
+        self.assertEqual(cleaned.shape, (2, 12))
+        self.assertEqual(list(cleaned.columns), CLEAN_COLUMN_ORDER)
+        self.assertNotIn("customer_id", FEATURE_COLUMNS)
+        self.assertNotIn("churn", FEATURE_COLUMNS)
+        self.assertEqual(cleaned["customer_id"].tolist(), [101, 102])
+        self.assertEqual(cleaned["churn"].tolist(), [0, 1])
+        self.assertTrue(pd.api.types.is_integer_dtype(cleaned["customer_id"]))
+        self.assertTrue(pd.api.types.is_integer_dtype(cleaned["churn"]))
+
+    def test_clean_churn_dataset_rejects_invalid_churn_values(self):
+        frame = pd.DataFrame(
+            {
+                "CustomerID": [101],
+                "Age": [30],
+                "Gender": ["Female"],
+                "Tenure": [12],
+                "Usage Frequency": [14],
+                "Support Calls": [2],
+                "Payment Delay": [3],
+                "Subscription Type": ["Premium"],
+                "Contract Length": ["Annual"],
+                "Total Spend": [650],
+                "Last Interaction": [5],
+                "Churn": [2],
+            }
+        )
+
+        with self.assertRaisesRegex(ValueError, "Invalid churn values"):
+            clean_churn_dataset(frame)
+
+    def test_load_clean_data_returns_expected_project_row_counts(self):
+        train_df, test_df = load_clean_data()
+
+        self.assertEqual(train_df.shape, (440832, 12))
+        self.assertEqual(test_df.shape, (64374, 12))
+        self.assertEqual(train_df["churn"].value_counts().to_dict(), {1: 249999, 0: 190833})
+        self.assertEqual(test_df["churn"].value_counts().to_dict(), {0: 33881, 1: 30493})
 
 
 if __name__ == "__main__":

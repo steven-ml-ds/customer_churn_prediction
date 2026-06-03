@@ -21,7 +21,7 @@ models/*
 !models/.gitkeep
 reports/figures/*
 !reports/figures/.gitkeep
+!reports/figures/*.png
 
 # OS files
 .DS_Store
-

@@ -9,6 +9,32 @@ import pandas as pd
 
 TRAIN_FILE = "customer_churn_dataset-training-master.csv"
 TEST_FILE = "customer_churn_dataset-testing-master.csv"
+CLEAN_COLUMN_ORDER = [
+    "customer_id",
+    "age",
+    "gender",
+    "tenure",
+    "usage_frequency",
+    "support_calls",
+    "payment_delay",
+    "subscription_type",
+    "contract_length",
+    "total_spend",
+    "last_interaction",
+    "churn",
+]
+FEATURE_COLUMNS = [
+    "age",
+    "gender",
+    "tenure",
+    "usage_frequency",
+    "support_calls",
+    "payment_delay",
+    "subscription_type",
+    "contract_length",
+    "total_spend",
+    "last_interaction",
+]
 
 
 def clean_column_name(column: str) -> str:
@@ -25,6 +51,32 @@ def standardize_columns(df: pd.DataFrame) -> pd.DataFrame:
     standardized = df.copy()
     standardized.columns = [clean_column_name(column) for column in standardized.columns]
     return standardized
+
+
+def clean_churn_dataset(df: pd.DataFrame) -> pd.DataFrame:
+    """Return a cleaned churn dataframe ready for EDA and modeling."""
+    cleaned = standardize_columns(df)
+    cleaned = cleaned.dropna(how="all").copy()
+
+    missing_columns = [column for column in CLEAN_COLUMN_ORDER if column not in cleaned.columns]
+    if missing_columns:
+        raise ValueError(f"Missing required columns: {missing_columns}")
+
+    invalid_churn_values = sorted(
+        value for value in cleaned["churn"].dropna().unique().tolist() if value not in (0, 1)
+    )
+    if invalid_churn_values:
+        raise ValueError(f"Invalid churn values: {invalid_churn_values}")
+
+    if cleaned["customer_id"].isna().any():
+        raise ValueError("customer_id contains missing values after removing fully empty rows")
+    if cleaned["churn"].isna().any():
+        raise ValueError("churn contains missing values after removing fully empty rows")
+
+    cleaned = cleaned[CLEAN_COLUMN_ORDER].copy()
+    cleaned["customer_id"] = cleaned["customer_id"].astype("int64")
+    cleaned["churn"] = cleaned["churn"].astype("int64")
+    return cleaned
 
 
 def validate_churn_dataset(df: pd.DataFrame) -> Dict[str, object]:
@@ -63,3 +115,11 @@ def load_raw_data(
     train_df = pd.read_csv(data_path / TRAIN_FILE)
     test_df = pd.read_csv(data_path / TEST_FILE)
     return train_df, test_df
+
+
+def load_clean_data(
+    data_dir: Union[Path, str] = Path("data/raw"),
+) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    """Load and clean the prepared training and testing CSV files."""
+    train_df, test_df = load_raw_data(data_dir)
+    return clean_churn_dataset(train_df), clean_churn_dataset(test_df)
