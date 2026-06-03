@@ -1,176 +1,95 @@
 # Customer Churn Prediction
 
+Portfolio machine learning project for predicting telecom customer churn, explaining key churn drivers, and translating model outputs into retention actions.
+
 ## Project Goal
 
-Build a portfolio-grade machine learning project that predicts customer churn risk, explains the main churn drivers, and translates model outputs into practical retention recommendations.
+The goal is to identify customers at high risk of churn before they leave, understand which account and service factors are associated with churn risk, and choose a practical decision threshold for retention outreach.
 
-This project is designed to demonstrate:
+This project demonstrates:
 
-- Python data cleaning and exploratory analysis
-- SQL-style feature thinking
-- Supervised machine learning workflow
-- Model evaluation and threshold selection
-- Model explainability with SHAP
-- Business recommendations based on churn risk
-- FastAPI model serving as a second phase
-
-## Business Problem
-
-Subscription businesses lose recurring revenue when customers cancel or stop using a service. The goal of this project is to identify customers with high churn risk before they leave, understand the behavioral and account-level factors behind that risk, and recommend actions that can improve retention.
-
-This project should be framed as a business machine learning case study, not only as a generic prediction exercise. A useful model should help answer questions such as:
-
-- Which customers are most likely to churn?
-- Which customer behaviors or account attributes are associated with churn?
-- What risk threshold should the business use when deciding who receives retention outreach?
-- What retention actions make sense for different churn-risk segments?
+- Reproducible Python data cleaning
+- Exploratory churn analysis
+- Numeric and categorical preprocessing pipelines
+- Traditional vs modern model comparison
+- Recall/F1 threshold selection
+- SHAP explainability
+- Portfolio reporting with saved figures and markdown summaries
 
 ## Dataset
 
-The project uses customer churn training and testing datasets prepared as CSV files.
-
-Current local files:
+This project uses the Telco Customer Churn dataset:
 
 ```text
-data/raw/customer_churn_dataset-training-master.csv
-data/raw/customer_churn_dataset-testing-master.csv
+data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv
 ```
 
-The dataset contains customer-level behavioral, subscription, and churn information.
-
-### Columns
-
-| Column | Description |
-| --- | --- |
-| `CustomerID` | Unique customer identifier |
-| `Age` | Customer age |
-| `Gender` | Customer gender |
-| `Tenure` | Length of time the customer has been with the service |
-| `Usage Frequency` | Frequency of product or service usage |
-| `Support Calls` | Number of support calls made by the customer |
-| `Payment Delay` | Customer payment delay measure |
-| `Subscription Type` | Customer subscription tier |
-| `Contract Length` | Contract duration category |
-| `Total Spend` | Total customer spend |
-| `Last Interaction` | Time since the customer's last interaction |
-| `Churn` | Target variable indicating whether the customer churned |
-
-### Dataset Size
-
-Based on the prepared files:
-
-- Training data: 440,833 raw rows
-- Testing data: 64,374 raw rows
-- Total data: 505,207 raw rows
-
-Initial validation found one fully empty row in the training file. After removing that row during cleaning, the expected valid labeled dataset size is:
-
-- Training data: 440,832 customer records
-- Testing data: 64,374 customer records
-- Total data: 505,206 customer records
-
-### Target Distribution
-
-Training data, excluding one fully empty row:
-
-| Churn | Records |
-| --- | ---: |
-| `0` | 190,833 |
-| `1` | 249,999 |
-
-Training churn rate: 56.71%.
-
-Testing data:
-
-| Churn | Records |
-| --- | ---: |
-| `0` | 33,881 |
-| `1` | 30,493 |
-
-Testing churn rate: 47.37%.
+The dataset contains customer demographics, account tenure, subscribed services, billing attributes, contract type, charges, and churn outcome.
 
 ### Target
-
-The target variable is `Churn`.
 
 ```text
 Churn = 1 means the customer churned
 Churn = 0 means the customer did not churn
 ```
 
-## Project Roadmap
+During cleaning, `Churn` is mapped from `Yes` / `No` to `1` / `0`.
 
-The project will be completed in three iterations.
+### Data Quality
 
-### Iteration 1: README, Project Skeleton, Data Cleaning, and EDA Foundation
+- Raw rows: 7,043
+- Clean rows: 7,032
+- Rows removed: 11 records with blank `TotalCharges`
+- Duplicate cleaned `customer_id` values: 0
+- Churned customers: 1,869
+- Retained customers: 5,163
+- Churn rate: 26.58%
 
-Goal: establish the project structure, document the business framing, load the prepared data, clean it, and produce the first exploratory insights.
+Full data quality notes are in [reports/data_quality_summary.md](/Users/yun/projects/customer_churn_prediction/reports/data_quality_summary.md).
 
-Main deliverables:
+## Current Results
 
-- Complete the project README
-- Create a clean project folder structure
-- Move raw CSV files into a dedicated data folder
-- Load training and testing datasets
-- Validate column names, data types, duplicate records, and missing values
-- Clean feature names for easier Python usage
-- Confirm target distribution in training and testing data
-- Explore churn patterns by age, tenure, usage frequency, support calls, payment delay, subscription type, contract length, total spend, and last interaction
-- Create initial visualizations for the strongest churn signals
-- Summarize early business observations
+Iteration 2 compares one traditional model and one modern model:
 
-Expected output:
+- Traditional model: Logistic Regression
+- Modern model: XGBoost
 
-- Clean project structure
-- Data loading and cleaning notebook or script
-- EDA notebook
-- Initial charts saved under `reports/figures/`
-- README updated with Iteration 1 findings
+Models are trained on a stratified 60/20/20 split:
 
-### Iteration 2: Modeling, Evaluation, and Explainability
+- Train: 4,219 rows
+- Validation: 1,406 rows
+- Test: 1,407 rows
 
-Goal: train machine learning models, evaluate churn prediction performance, select a business-friendly threshold, and explain the model's key drivers.
+Model and threshold selection use validation metrics only. The selected model is then evaluated once on the held-out test set.
 
-Main deliverables:
+### Selected Model
 
-- Build preprocessing pipelines for numeric and categorical features
-- Train a baseline model
-- Compare multiple model families, such as Logistic Regression, Random Forest, and Gradient Boosting
-- Evaluate models with ROC-AUC, precision, recall, F1-score, confusion matrix, and precision-recall tradeoffs
-- Select a churn-risk threshold based on business needs
-- Use SHAP to explain global and local churn drivers
-- Translate model findings into retention recommendations
+Validation selected Logistic Regression with a threshold of `0.55`.
 
-Expected output:
+Held-out test metrics:
 
-- Reproducible modeling script or notebook
-- Model comparison table
-- Threshold analysis
-- SHAP summary plots
-- Business recommendations linked to model insights
+| Metric | Score |
+| --- | ---: |
+| Precision | 0.530 |
+| Recall | 0.794 |
+| F1 | 0.636 |
+| ROC-AUC | 0.849 |
+| PR-AUC | 0.637 |
 
-### Iteration 3: FastAPI Serving and Final Portfolio Polish
+XGBoost produced slightly stronger validation ROC-AUC and PR-AUC, but Logistic Regression produced the best validation F1 under the recall floor rule. This is a useful business-facing result: the simpler model is easier to explain and currently performs slightly better for the chosen outreach objective.
 
-Goal: turn the trained churn model into a small prediction service and polish the project into a portfolio-ready case study.
+Full modeling details are in [reports/modeling_summary.md](/Users/yun/projects/customer_churn_prediction/reports/modeling_summary.md).
 
-Main deliverables:
+## Key Findings
 
-- Save the best preprocessing and model pipeline
-- Build a FastAPI app with a `/predict` endpoint
-- Define request and response schemas
-- Add example API requests and responses
-- Document how to run the API locally
-- Add final results, visuals, and recommendations to the README
-- Clean up notebooks, scripts, outputs, and project documentation
+- Month-to-month contracts have much higher churn rates than one-year or two-year contracts.
+- Shorter tenure is strongly associated with churn risk.
+- Higher monthly charges and fiber optic internet service are associated with higher churn risk.
+- SHAP explanations rank tenure, total charges, monthly charges, contract type, and internet service among the strongest model drivers.
+- SHAP is computed on a sampled validation subset, not the held-out test split, to keep explainability aligned with the validation-time model selection workflow.
+- Because this is observational customer data, model explanations should be used as decision support rather than causal proof.
 
-Expected output:
-
-- Saved model artifact
-- FastAPI application
-- API usage examples
-- Final portfolio-ready README
-
-## Planned Repository Structure
+## Project Structure
 
 ```text
 customer_churn_prediction/
@@ -178,251 +97,88 @@ customer_churn_prediction/
 ├── requirements.txt
 ├── data/
 │   ├── raw/
-│   │   ├── customer_churn_dataset-training-master.csv
-│   │   └── customer_churn_dataset-testing-master.csv
+│   │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv
 │   └── processed/
-├── docs/
-│   └── superpowers/
-│       └── plans/
 ├── models/
 ├── notebooks/
 │   ├── 01_data_cleaning_eda.ipynb
 │   └── 02_modeling_explainability.ipynb
 ├── reports/
 │   ├── data_quality_summary.md
+│   ├── model_comparison.csv
+│   ├── modeling_summary.md
+│   ├── threshold_analysis.csv
 │   └── figures/
 ├── scripts/
-│   └── generate_iteration1_outputs.py
+│   ├── generate_iteration1_outputs.py
+│   └── generate_iteration2_outputs.py
 ├── src/
 │   └── churn_prediction/
-│       ├── __init__.py
-│       └── data.py
+│       ├── data.py
+│       ├── explainability.py
+│       ├── features.py
+│       └── modeling.py
 └── tests/
-    └── test_data_utils.py
 ```
 
-## Methodology
+## Reproduce
 
-### 1. Data Cleaning
+Install dependencies:
 
-The first step is to validate that the training and testing files are usable for modeling.
-
-Planned checks:
-
-- Confirm row counts and column consistency between training and testing files
-- Standardize column names into Python-friendly snake case
-- Check missing values
-- Check duplicate `CustomerID` values
-- Validate numeric ranges for age, tenure, usage frequency, support calls, payment delay, total spend, and last interaction
-- Confirm categorical values for gender, subscription type, and contract length
-- Confirm target values are limited to `0` and `1`
-
-### 2. Exploratory Data Analysis
-
-EDA will focus on identifying churn patterns that can later inform model features and business recommendations.
-
-Key questions:
-
-- Is churn balanced or imbalanced in the training data?
-- Do customers with more support calls churn more often?
-- Does payment delay increase churn risk?
-- How does churn vary by subscription type?
-- How does contract length affect churn?
-- Do lower usage frequency or longer time since last interaction indicate churn risk?
-- How does total spend relate to churn?
-
-### 3. Feature Engineering
-
-Initial features will use the provided customer attributes directly. Additional derived features may be added if they improve interpretability or model performance.
-
-Possible derived features:
-
-- Support intensity relative to tenure
-- Spend per tenure period
-- Engagement risk based on usage frequency and last interaction
-- Payment risk segment based on payment delay
-- Contract and subscription risk groups
-
-### 4. Modeling
-
-The modeling phase will start with simple, interpretable baselines before moving to more flexible models.
-
-Candidate models:
-
-- Logistic Regression
-- Random Forest
-- Gradient Boosting
-
-The final model will be selected based on both predictive performance and usefulness for business decision-making.
-
-### 5. Evaluation
-
-Because churn prevention usually depends on finding at-risk customers early, evaluation should consider more than accuracy.
-
-Primary metrics:
-
-- ROC-AUC
-- Recall
-- Precision
-- F1-score
-- Confusion matrix
-
-Threshold selection will compare the tradeoff between:
-
-- Catching more churners
-- Avoiding unnecessary retention outreach
-- Creating an actionable high-risk customer segment
-
-### 6. Explainability
-
-SHAP will be used to explain the final model.
-
-Explainability goals:
-
-- Identify the strongest global churn drivers
-- Explain individual high-risk predictions
-- Connect model behavior back to business actions
-- Avoid treating the model as a black box
-
-## Iteration 1 Findings
-
-Iteration 1 completed the reproducible data cleaning and first-pass EDA foundation. The cleaned training set contains 440,832 records after removing one fully empty row, and the cleaned testing set contains 64,374 records.
-
-Reusable cleaning logic is implemented in `src/churn_prediction/data.py`, while `notebooks/01_data_cleaning_eda.ipynb` focuses on analysis and presentation. The script `scripts/generate_iteration1_outputs.py` regenerates the notebook and the portfolio figures.
-
-### Initial Churn Signals
-
-The strongest first-pass relationships in the training data are:
-
-| Feature | Direction | Training Signal |
-| --- | --- | ---: |
-| `support_calls` | More calls, higher churn | Correlation 0.5743 |
-| `total_spend` | Higher spend, lower churn | Correlation -0.4294 |
-| `payment_delay` | More delay, higher churn | Correlation 0.3121 |
-| `age` | Older customers, higher churn | Correlation 0.2184 |
-| `last_interaction` | Longer gap, higher churn | Correlation 0.1496 |
-
-Support calls show a particularly sharp pattern in training data: churn rises from about 30% for customers with 0-2 support calls to 94.71% at 5 support calls, and reaches 100% for 6 or more support calls.
-
-Payment delay also becomes a strong warning sign at the high end. In training data, churn is near 46-47% for delays from 0 to 20, then reaches 100% at delays of 25 and 30.
-
-### Train/Test Drift Note
-
-The most important data reliability finding is the `contract_length` split difference:
-
-| Contract Length | Training Records | Training Churn Rate | Testing Records | Testing Churn Rate |
-| --- | ---: | ---: | ---: | ---: |
-| Monthly | 87,104 | 100.00% | 22,130 | 51.61% |
-| Annual | 177,198 | 46.08% | 21,410 | 46.22% |
-| Quarterly | 176,530 | 46.03% | 20,834 | 44.05% |
-
-Because monthly contracts behave very differently across train and test, Iteration 2 should avoid overclaiming that `contract_length` is a stable causal driver. Modeling should compare validation behavior carefully and check whether the model leans too heavily on this feature.
-
-### EDA Figures
-
-![Target distribution](reports/figures/target_distribution.png)
-
-![Churn by contract length](reports/figures/churn_by_contract_length.png)
-
-![Churn by support calls](reports/figures/churn_by_support_calls.png)
-
-![Churn by payment delay](reports/figures/churn_by_payment_delay.png)
-
-![Churn by total spend](reports/figures/churn_by_total_spend.png)
-
-![Train/test drift summary](reports/figures/train_test_drift_summary.png)
-
-## Retention Recommendation Framework
-
-Model outputs should be translated into customer retention actions.
-
-Example recommendation logic:
-
-| Churn Signal | Possible Retention Action |
-| --- | --- |
-| High support calls | Proactive customer success outreach |
-| High payment delay | Billing support or flexible payment reminder |
-| Low usage frequency | Product education or re-engagement campaign |
-| Short contract length | Renewal incentive or longer-term plan offer |
-| Long time since last interaction | Win-back message or personalized check-in |
-
-The final project should connect recommendations to observed data patterns and model explanations.
-
-## FastAPI Phase
-
-After the core machine learning workflow is complete, the project will add a lightweight API for serving churn predictions.
-
-Planned endpoint:
-
-```text
-POST /predict
+```bash
+python3 -m pip install -r requirements.txt
 ```
 
-Example input:
+On macOS, XGBoost may also require OpenMP:
 
-```json
-{
-  "age": 41,
-  "gender": "Female",
-  "tenure": 28,
-  "usage_frequency": 28,
-  "support_calls": 7,
-  "payment_delay": 13,
-  "subscription_type": "Standard",
-  "contract_length": "Monthly",
-  "total_spend": 584,
-  "last_interaction": 20
-}
+```bash
+brew install libomp
 ```
 
-Example output:
+The raw Telco CSV is committed because it is small enough for this private portfolio repo. If the project later grows to larger datasets or repeated snapshots, raw data should move to external storage and the repo should keep only retrieval instructions or small samples.
 
-```json
-{
-  "churn_prediction": 0,
-  "churn_probability": 0.37,
-  "risk_segment": "medium"
-}
+Run tests:
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-## Current Status
+Regenerate reports and figures:
 
-Current iteration: Iteration 1.
+```bash
+MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration1_outputs.py
+MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration2_outputs.py
+```
+
+## Roadmap
+
+### Iteration 1: Data Cleaning and EDA
 
 Completed:
 
-- Project direction selected
-- Three-iteration roadmap defined
-- Training and testing CSV files prepared
-- README converted from the initial draft into a project plan
-- Project folder structure created
-- Raw CSV files moved into `data/raw/`
-- Data loading and validation utilities created under `src/churn_prediction/`
-- Unit tests added for data utility behavior
-- Initial validation identified one fully empty row in the training data
-- Initial data quality summary created at `reports/data_quality_summary.md`
-- Reproducible cleaning pipeline added with `clean_churn_dataset()` and `load_clean_data()`
-- EDA notebook completed at `notebooks/01_data_cleaning_eda.ipynb`
-- Iteration 1 figures generated under `reports/figures/`
-- Train/test drift documented for the monthly contract pattern
+- Standardized Telco column names to snake_case
+- Converted churn labels to binary target
+- Converted `TotalCharges` to numeric
+- Removed 11 records with blank `TotalCharges`
+- Produced EDA figures and data quality summary
 
-Next steps:
+### Iteration 2: Modeling and Explainability
 
-- Start Iteration 2 modeling with preprocessing pipelines
-- Compare baseline and tree-based models
-- Track whether `contract_length` creates unstable validation behavior
-- Add threshold analysis and SHAP explainability
+Completed:
 
-## Success Criteria
+- Built reusable feature preprocessing
+- Compared Logistic Regression and XGBoost
+- Selected threshold using validation F1 with recall floor >= 0.75
+- Reported held-out test metrics
+- Generated SHAP summary plot and top driver table
 
-This project will be considered complete when it includes:
+### Iteration 3: Serving and Portfolio Polish
 
-- A clear business problem and project narrative
-- Reproducible data cleaning and EDA workflow
-- Meaningful churn insights supported by visuals
-- Trained and evaluated churn prediction models
-- Threshold selection tied to business tradeoffs
-- SHAP-based model explanations
-- Retention recommendations linked to model findings
-- A working FastAPI prediction endpoint
-- A polished README suitable for a portfolio project
+Planned:
+
+- Save the selected preprocessing and model pipeline
+- Build a FastAPI `/predict` endpoint
+- Add request and response schemas
+- Add sample prediction payloads
+- Add final business recommendations and API instructions
+- Keep model artifacts out of git unless intentionally versioned
