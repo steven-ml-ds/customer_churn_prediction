@@ -190,15 +190,25 @@ customer_churn_prediction/
 │   └── 02_modeling_explainability.ipynb
 ├── reports/
 │   ├── data_quality_summary.md
+│   ├── model_comparison.csv
+│   ├── modeling_summary.md
+│   ├── threshold_analysis.csv
 │   └── figures/
 ├── scripts/
-│   └── generate_iteration1_outputs.py
+│   ├── generate_iteration1_outputs.py
+│   └── generate_iteration2_outputs.py
 ├── src/
 │   └── churn_prediction/
 │       ├── __init__.py
-│       └── data.py
+│       ├── data.py
+│       ├── explainability.py
+│       ├── features.py
+│       └── modeling.py
 └── tests/
-    └── test_data_utils.py
+    ├── test_data_utils.py
+    ├── test_explainability.py
+    ├── test_features.py
+    └── test_modeling.py
 ```
 
 ## Methodology
@@ -332,6 +342,83 @@ Because monthly contracts behave very differently across train and test, Iterati
 
 ![Train/test drift summary](reports/figures/train_test_drift_summary.png)
 
+## Iteration 2 Findings
+
+Iteration 2 completed the first reproducible modeling workflow. The project now includes reusable preprocessing, model training, threshold selection, model comparison, and SHAP explainability code under `src/churn_prediction/`.
+
+The script `scripts/generate_iteration2_outputs.py` regenerates the modeling notebook, model comparison CSV, threshold analysis CSV, modeling summary report, and modeling figures.
+
+### Model Selection Summary
+
+The validation-selected model was `hist_gradient_boosting` using the full feature set, including `contract_length`.
+
+| Metric | Value |
+| --- | ---: |
+| Selected threshold | 0.05 |
+| Validation recall | 1.000 |
+| Validation F1 | 1.000 |
+| Test precision | 0.488 |
+| Test recall | 0.999 |
+| Test F1 | 0.656 |
+| Test ROC-AUC | 0.679 |
+| Test PR-AUC | 0.562 |
+
+This result confirms the concern found in Iteration 1: validation performance is extremely strong, but the test set shows much weaker precision and broad overprediction.
+
+### Contract Length Stability Conclusion
+
+The full-feature model overpredicted churn for contract groups in the test set:
+
+| Contract Length | Actual Churn Rate | Predicted Churn Rate |
+| --- | ---: | ---: |
+| Annual | 46.22% | 95.44% |
+| Monthly | 51.61% | 100.00% |
+| Quarterly | 44.05% | 95.19% |
+
+Because the full-feature model overpredicted monthly-contract churn by more than 20 percentage points, the portfolio narrative recommends the `hist_gradient_boosting` model **without `contract_length`** as the more business-safe version.
+
+Recommended no-contract model metrics:
+
+| Metric | Value |
+| --- | ---: |
+| Selected threshold | 0.30 |
+| Validation recall | 0.979 |
+| Validation F1 | 0.989 |
+| Test precision | 0.495 |
+| Test recall | 0.999 |
+| Test F1 | 0.662 |
+
+This remains a recall-heavy threshold. It catches nearly all churners, but creates many false positives, so Iteration 3 should expose the threshold as a business-tunable setting in the API.
+
+### SHAP Drivers
+
+Top global SHAP drivers for the validation-selected model were:
+
+| Feature | Mean Absolute SHAP |
+| --- | ---: |
+| `support_calls` | 2.6436 |
+| `age` | 1.8964 |
+| `total_spend` | 1.7964 |
+| `contract_length_Monthly` | 1.2730 |
+| `payment_delay` | 1.2354 |
+| `last_interaction` | 1.0593 |
+
+Because `contract_length_Monthly` is affected by train/test drift, it should be treated as an unstable model signal, not as a causal churn explanation.
+
+### Modeling Figures
+
+![Model comparison](reports/figures/model_comparison.png)
+
+![Threshold recall and F1](reports/figures/threshold_recall_f1.png)
+
+![Confusion matrix](reports/figures/confusion_matrix.png)
+
+![Precision recall curve](reports/figures/precision_recall_curve.png)
+
+![Contract length stability](reports/figures/contract_length_stability.png)
+
+![SHAP summary](reports/figures/shap_summary.png)
+
 ## Retention Recommendation Framework
 
 Model outputs should be translated into customer retention actions.
@@ -387,7 +474,7 @@ Example output:
 
 ## Current Status
 
-Current iteration: Iteration 1.
+Current iteration: Iteration 2.
 
 Completed:
 
@@ -405,13 +492,20 @@ Completed:
 - EDA notebook completed at `notebooks/01_data_cleaning_eda.ipynb`
 - Iteration 1 figures generated under `reports/figures/`
 - Train/test drift documented for the monthly contract pattern
+- Reusable modeling, feature, and explainability utilities added
+- Modeling notebook completed at `notebooks/02_modeling_explainability.ipynb`
+- Candidate models compared with and without `contract_length`
+- Recall/F1 threshold selection implemented
+- SHAP summary plot generated
+- Business-safe recommendation documented for the no-contract model variant
 
 Next steps:
 
-- Start Iteration 2 modeling with preprocessing pipelines
-- Compare baseline and tree-based models
-- Track whether `contract_length` creates unstable validation behavior
-- Add threshold analysis and SHAP explainability
+- Start Iteration 3 FastAPI model serving
+- Save the selected pipeline artifact
+- Add `/predict` request and response schemas
+- Make churn threshold configurable for business tradeoffs
+- Polish final portfolio narrative
 
 ## Success Criteria
 
