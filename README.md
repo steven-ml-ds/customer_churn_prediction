@@ -64,19 +64,19 @@ Model and threshold selection use validation metrics only. The selected model is
 
 ### Selected Model
 
-Validation selected Logistic Regression with a threshold of `0.55`.
+Validation selected Logistic Regression with a threshold of `0.54`.
 
 Held-out test metrics:
 
 | Metric | Score |
 | --- | ---: |
-| Precision | 0.530 |
-| Recall | 0.794 |
-| F1 | 0.636 |
+| Precision | 0.527 |
+| Recall | 0.807 |
+| F1 | 0.638 |
 | ROC-AUC | 0.849 |
 | PR-AUC | 0.637 |
 
-XGBoost produced slightly stronger validation ROC-AUC and PR-AUC, but Logistic Regression produced the best validation F1 under the recall floor rule. This is a useful business-facing result: the simpler model is easier to explain and currently performs slightly better for the chosen outreach objective.
+XGBoost produced slightly stronger validation ROC-AUC, PR-AUC, and raw validation F1, but Logistic Regression was within the pre-defined 0.005 validation F1 simplicity margin while meeting the recall floor. The simpler model is recommended because it is easier to explain and produced slightly stronger held-out test F1 for the chosen outreach objective.
 
 Full modeling details are in [reports/modeling_summary.md](/Users/yun/projects/customer_churn_prediction/reports/modeling_summary.md).
 
@@ -108,6 +108,7 @@ customer_churn_prediction/
 │   ├── model_comparison.csv
 │   ├── modeling_summary.md
 │   ├── threshold_analysis.csv
+│   ├── tuning_results.csv
 │   └── figures/
 ├── scripts/
 │   ├── generate_iteration1_outputs.py
@@ -168,7 +169,9 @@ Completed:
 
 - Built reusable feature preprocessing
 - Compared Logistic Regression and XGBoost
+- Tuned Logistic Regression and XGBoost hyperparameters
 - Selected threshold using validation F1 with recall floor >= 0.75
+- Preferred Logistic Regression when it was within 0.005 validation F1 of the best candidate
 - Reported held-out test metrics
 - Generated SHAP summary plot and top driver table
 
