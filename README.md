@@ -86,6 +86,7 @@ Full modeling details are in [reports/modeling_summary.md](/Users/yun/projects/c
 - Shorter tenure is strongly associated with churn risk.
 - Higher monthly charges and fiber optic internet service are associated with higher churn risk.
 - SHAP explanations rank tenure, total charges, monthly charges, contract type, and internet service among the strongest model drivers.
+- SHAP is computed on a sampled validation subset, not the held-out test split, to keep explainability aligned with the validation-time model selection workflow.
 - Because this is observational customer data, model explanations should be used as decision support rather than causal proof.
 
 ## Project Structure
@@ -133,6 +134,8 @@ On macOS, XGBoost may also require OpenMP:
 ```bash
 brew install libomp
 ```
+
+The raw Telco CSV is committed because it is small enough for this private portfolio repo. If the project later grows to larger datasets or repeated snapshots, raw data should move to external storage and the repo should keep only retrieval instructions or small samples.
 
 Run tests:
 

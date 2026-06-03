@@ -319,6 +319,7 @@ def write_modeling_summary(
         "- Logistic Regression is the traditional benchmark; XGBoost is the modern nonlinear model.",
         "- Model and threshold selection use validation results only.",
         "- The held-out test set is used after selection to estimate final generalization performance.",
+        "- SHAP is computed on a sampled validation subset, not the held-out test split, so explainability stays aligned with the validation-time model selection workflow.",
         "- SHAP values explain model behavior; they should not be presented as causal effects.",
         "",
     ]
@@ -372,6 +373,7 @@ def write_notebook() -> None:
                 "- Compare the traditional Logistic Regression benchmark against XGBoost.\n"
                 "- Use validation metrics to select the model and threshold.\n"
                 "- Use the test set once for final reporting.\n"
+                "- Interpret SHAP from the sampled validation subset rather than as a held-out test explanation.\n"
                 "- Connect SHAP drivers to business recommendations, not causal claims."
             ),
         ],

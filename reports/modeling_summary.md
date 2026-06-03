@@ -75,4 +75,5 @@
 - Logistic Regression is the traditional benchmark; XGBoost is the modern nonlinear model.
 - Model and threshold selection use validation results only.
 - The held-out test set is used after selection to estimate final generalization performance.
+- SHAP is computed on a sampled validation subset, not the held-out test split, so explainability stays aligned with the validation-time model selection workflow.
 - SHAP values explain model behavior; they should not be presented as causal effects.
