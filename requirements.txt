@@ -4,9 +4,9 @@ scikit-learn
 matplotlib
 seaborn
 shap
+xgboost
 fastapi
 uvicorn
 joblib
 jupyter
 pytest
-

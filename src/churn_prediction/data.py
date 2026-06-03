@@ -1,39 +1,56 @@
 """Data loading and validation helpers for the churn project."""
 
 from pathlib import Path
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Union
 import re
 
 import pandas as pd
 
 
-TRAIN_FILE = "customer_churn_dataset-training-master.csv"
-TEST_FILE = "customer_churn_dataset-testing-master.csv"
+RAW_FILE = "WA_Fn-UseC_-Telco-Customer-Churn.csv"
 CLEAN_COLUMN_ORDER = [
     "customer_id",
-    "age",
     "gender",
+    "senior_citizen",
+    "partner",
+    "dependents",
     "tenure",
-    "usage_frequency",
-    "support_calls",
-    "payment_delay",
-    "subscription_type",
-    "contract_length",
-    "total_spend",
-    "last_interaction",
+    "phone_service",
+    "multiple_lines",
+    "internet_service",
+    "online_security",
+    "online_backup",
+    "device_protection",
+    "tech_support",
+    "streaming_tv",
+    "streaming_movies",
+    "contract",
+    "paperless_billing",
+    "payment_method",
+    "monthly_charges",
+    "total_charges",
     "churn",
 ]
 FEATURE_COLUMNS = [
-    "age",
     "gender",
+    "senior_citizen",
+    "partner",
+    "dependents",
     "tenure",
-    "usage_frequency",
-    "support_calls",
-    "payment_delay",
-    "subscription_type",
-    "contract_length",
-    "total_spend",
-    "last_interaction",
+    "phone_service",
+    "multiple_lines",
+    "internet_service",
+    "online_security",
+    "online_backup",
+    "device_protection",
+    "tech_support",
+    "streaming_tv",
+    "streaming_movies",
+    "contract",
+    "paperless_billing",
+    "payment_method",
+    "monthly_charges",
+    "total_charges",
 ]
 
 
@@ -63,18 +80,21 @@ def clean_churn_dataset(df: pd.DataFrame) -> pd.DataFrame:
         raise ValueError(f"Missing required columns: {missing_columns}")
 
     invalid_churn_values = sorted(
-        value for value in cleaned["churn"].dropna().unique().tolist() if value not in (0, 1)
+        value for value in cleaned["churn"].dropna().unique().tolist() if value not in ("No", "Yes")
     )
     if invalid_churn_values:
         raise ValueError(f"Invalid churn values: {invalid_churn_values}")
+    cleaned["churn"] = cleaned["churn"].map({"No": 0, "Yes": 1})
+
+    cleaned["total_charges"] = pd.to_numeric(cleaned["total_charges"], errors="coerce")
+    cleaned = cleaned.dropna(subset=["total_charges"]).copy()
 
     if cleaned["customer_id"].isna().any():
-        raise ValueError("customer_id contains missing values after removing fully empty rows")
+        raise ValueError("customer_id contains missing values after cleaning")
     if cleaned["churn"].isna().any():
-        raise ValueError("churn contains missing values after removing fully empty rows")
+        raise ValueError("churn contains missing values after cleaning")
 
     cleaned = cleaned[CLEAN_COLUMN_ORDER].copy()
-    cleaned["customer_id"] = cleaned["customer_id"].astype("int64")
     cleaned["churn"] = cleaned["churn"].astype("int64")
     return cleaned
 
@@ -109,17 +129,14 @@ def validate_churn_dataset(df: pd.DataFrame) -> Dict[str, object]:
 
 def load_raw_data(
     data_dir: Union[Path, str] = Path("data/raw"),
-) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Load the prepared raw training and testing CSV files."""
+) -> pd.DataFrame:
+    """Load the prepared raw Telco churn CSV file."""
     data_path = Path(data_dir)
-    train_df = pd.read_csv(data_path / TRAIN_FILE)
-    test_df = pd.read_csv(data_path / TEST_FILE)
-    return train_df, test_df
+    return pd.read_csv(data_path / RAW_FILE)
 
 
 def load_clean_data(
     data_dir: Union[Path, str] = Path("data/raw"),
-) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Load and clean the prepared training and testing CSV files."""
-    train_df, test_df = load_raw_data(data_dir)
-    return clean_churn_dataset(train_df), clean_churn_dataset(test_df)
+) -> pd.DataFrame:
+    """Load and clean the prepared Telco churn CSV file."""
+    return clean_churn_dataset(load_raw_data(data_dir))

@@ -37,182 +37,120 @@ THRESHOLD_ANALYSIS_PATH = ROOT / "reports" / "threshold_analysis.csv"
 NOTEBOOK_PATH = ROOT / "notebooks" / "02_modeling_explainability.ipynb"
 RECALL_FLOOR = 0.75
 RANDOM_STATE = 42
-FEATURE_SETS = {
-    "with_contract_length": True,
-    "without_contract_length": False,
-}
 
 
-def fit_and_evaluate_models(
-    train_df: pd.DataFrame,
-    test_df: pd.DataFrame,
-) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, object]]:
-    """Train candidate models and return comparison tables plus selected model state."""
-    train_split, validation_split = train_test_split(
-        train_df,
-        test_size=0.25,
-        stratify=train_df["churn"],
+def make_splits(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Create stratified train, validation, and test splits."""
+    train_df, temp_df = train_test_split(
+        df,
+        test_size=0.40,
+        stratify=df["churn"],
         random_state=RANDOM_STATE,
     )
+    validation_df, test_df = train_test_split(
+        temp_df,
+        test_size=0.50,
+        stratify=temp_df["churn"],
+        random_state=RANDOM_STATE,
+    )
+    return train_df.copy(), validation_df.copy(), test_df.copy()
+
+
+def fit_and_select_model(
+    train_df: pd.DataFrame,
+    validation_df: pd.DataFrame,
+) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, object]]:
+    """Train candidate models and select the best model using validation metrics only."""
+    x_train, y_train = split_features_target(train_df)
+    x_validation, y_validation = split_features_target(validation_df)
 
     rows = []
-    threshold_tables = {}
     fitted_models = {}
+    threshold_tables = {}
+    for model_name, model in build_candidate_models(random_state=RANDOM_STATE).items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model.fit(x_train, y_train)
+            validation_probability = predict_positive_probability(model, x_validation)
 
-    for feature_set, include_contract_length in FEATURE_SETS.items():
-        x_train, y_train = split_features_target(
-            train_split,
-            include_contract_length=include_contract_length,
+        threshold_table = build_threshold_table(
+            y_validation.to_numpy(),
+            validation_probability,
+            thresholds=DEFAULT_THRESHOLDS,
         )
-        x_validation, y_validation = split_features_target(
-            validation_split,
-            include_contract_length=include_contract_length,
-        )
-        x_test, y_test = split_features_target(
-            test_df,
-            include_contract_length=include_contract_length,
+        selected_threshold = select_threshold(threshold_table, recall_floor=RECALL_FLOOR)
+        validation_at_default = evaluate_predictions(
+            y_validation.to_numpy(),
+            validation_probability,
+            threshold=0.50,
         )
 
-        for model_name, model in build_candidate_models(
-            include_contract_length=include_contract_length,
-            random_state=RANDOM_STATE,
-        ).items():
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                model.fit(x_train, y_train)
-
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                validation_probability = predict_positive_probability(model, x_validation)
-                test_probability = predict_positive_probability(model, x_test)
-            validation_threshold_table = build_threshold_table(
-                y_validation.to_numpy(),
-                validation_probability,
-                thresholds=DEFAULT_THRESHOLDS,
-            )
-            selected_threshold = select_threshold(
-                validation_threshold_table,
-                recall_floor=RECALL_FLOOR,
-            )
-            validation_at_default = evaluate_predictions(
-                y_validation.to_numpy(),
-                validation_probability,
-                threshold=0.5,
-            )
-            test_at_selected = evaluate_predictions(
-                y_test.to_numpy(),
-                test_probability,
-                threshold=selected_threshold["threshold"],
-            )
-
-            key = f"{feature_set}::{model_name}"
-            fitted_models[key] = model
-            threshold_tables[key] = validation_threshold_table.assign(
-                feature_set=feature_set,
-                model_name=model_name,
-            )
-            rows.append(
-                {
-                    "feature_set": feature_set,
-                    "model_name": model_name,
-                    "validation_roc_auc": validation_at_default["roc_auc"],
-                    "validation_pr_auc": validation_at_default["pr_auc"],
-                    "validation_precision_0_50": validation_at_default["precision"],
-                    "validation_recall_0_50": validation_at_default["recall"],
-                    "validation_f1_0_50": validation_at_default["f1"],
-                    "selected_threshold": selected_threshold["threshold"],
-                    "selected_validation_precision": selected_threshold["precision"],
-                    "selected_validation_recall": selected_threshold["recall"],
-                    "selected_validation_f1": selected_threshold["f1"],
-                    "meets_recall_floor": selected_threshold["meets_recall_floor"],
-                    "test_roc_auc": test_at_selected["roc_auc"],
-                    "test_pr_auc": test_at_selected["pr_auc"],
-                    "test_precision": test_at_selected["precision"],
-                    "test_recall": test_at_selected["recall"],
-                    "test_f1": test_at_selected["f1"],
-                    "test_true_negatives": test_at_selected["true_negatives"],
-                    "test_false_positives": test_at_selected["false_positives"],
-                    "test_false_negatives": test_at_selected["false_negatives"],
-                    "test_true_positives": test_at_selected["true_positives"],
-                }
-            )
+        fitted_models[model_name] = model
+        threshold_tables[model_name] = threshold_table.assign(model_name=model_name)
+        rows.append(
+            {
+                "model_name": model_name,
+                "validation_roc_auc": validation_at_default["roc_auc"],
+                "validation_pr_auc": validation_at_default["pr_auc"],
+                "validation_precision_0_50": validation_at_default["precision"],
+                "validation_recall_0_50": validation_at_default["recall"],
+                "validation_f1_0_50": validation_at_default["f1"],
+                "selected_threshold": selected_threshold["threshold"],
+                "selected_validation_precision": selected_threshold["precision"],
+                "selected_validation_recall": selected_threshold["recall"],
+                "selected_validation_f1": selected_threshold["f1"],
+                "meets_recall_floor": selected_threshold["meets_recall_floor"],
+            }
+        )
 
     comparison = pd.DataFrame(rows).sort_values(
-        ["selected_validation_f1", "selected_validation_recall", "test_f1"],
+        ["selected_validation_f1", "selected_validation_recall", "validation_pr_auc"],
         ascending=[False, False, False],
     )
-    real_models = comparison[comparison["model_name"] != "dummy_prior"]
-    selected_row = real_models.iloc[0]
-    selected_key = f"{selected_row['feature_set']}::{selected_row['model_name']}"
+    selected_row = comparison.iloc[0].to_dict()
+    selected_model_name = selected_row["model_name"]
     selected_state = {
-        "model": fitted_models[selected_key],
-        "row": selected_row.to_dict(),
-        "validation_split": validation_split,
-        "test_df": test_df,
+        "model": fitted_models[selected_model_name],
+        "row": selected_row,
+        "validation_df": validation_df,
         "fitted_models": fitted_models,
     }
-    threshold_analysis = threshold_tables[selected_key].copy()
+    threshold_analysis = threshold_tables[selected_model_name].copy()
     return comparison, threshold_analysis, selected_state
 
 
-def choose_business_safe_model(
-    comparison: pd.DataFrame,
-    fitted_models: Dict[str, object],
+def evaluate_selected_on_test(
+    selected_state: Dict[str, object],
     test_df: pd.DataFrame,
-) -> Tuple[dict, str]:
-    """Apply the contract-length stability rule and return recommendation details."""
-    real_models = comparison[comparison["model_name"] != "dummy_prior"].copy()
-    best_by_feature_set = (
-        real_models.sort_values("selected_validation_f1", ascending=False)
-        .groupby("feature_set", as_index=False)
-        .first()
-    )
-    with_contract = best_by_feature_set[
-        best_by_feature_set["feature_set"] == "with_contract_length"
-    ].iloc[0]
-    without_contract = best_by_feature_set[
-        best_by_feature_set["feature_set"] == "without_contract_length"
-    ].iloc[0]
-
-    full_key = f"{with_contract['feature_set']}::{with_contract['model_name']}"
-    full_model = fitted_models[full_key]
-    x_test_full, _ = split_features_target(test_df, include_contract_length=True)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        full_probability = predict_positive_probability(full_model, x_test_full)
-    monthly_mask = test_df["contract_length"] == "Monthly"
-    monthly_actual_rate = test_df.loc[monthly_mask, "churn"].mean()
-    monthly_predicted_rate = (
-        full_probability[monthly_mask.to_numpy()] >= with_contract["selected_threshold"]
-    ).mean()
-
-    f1_drop = with_contract["test_f1"] < without_contract["test_f1"] - 0.02
-    monthly_overprediction = monthly_predicted_rate > monthly_actual_rate + 0.20
-    recommendation = with_contract
-    reason = "Full feature set remained stable enough to keep contract_length."
-    if f1_drop or monthly_overprediction:
-        recommendation = without_contract
-        reasons = []
-        if f1_drop:
-            reasons.append("full feature set lost more than 0.02 test F1")
-        if monthly_overprediction:
-            reasons.append(
-                "full feature set overpredicted monthly-contract churn by more than 20 percentage points"
-            )
-        reason = "No-contract feature set is recommended because " + " and ".join(reasons) + "."
-    return recommendation.to_dict(), reason
+) -> Dict[str, object]:
+    """Evaluate the validation-selected model once on the held-out test set."""
+    x_test, y_test = split_features_target(test_df)
+    probability = predict_positive_probability(selected_state["model"], x_test)
+    threshold = selected_state["row"]["selected_threshold"]
+    metrics = evaluate_predictions(y_test.to_numpy(), probability, threshold=threshold)
+    return {
+        **metrics,
+        "threshold": threshold,
+        "probability": probability,
+        "y_test": y_test,
+        "x_test": x_test,
+    }
 
 
 def plot_model_comparison(comparison: pd.DataFrame) -> None:
-    real_models = comparison[comparison["model_name"] != "dummy_prior"].copy()
-    real_models["label"] = real_models["model_name"] + "\n" + real_models["feature_set"]
-    fig, ax = plt.subplots(figsize=(11, 5))
-    sns.barplot(data=real_models, x="label", y="test_f1", hue="feature_set", ax=ax)
-    ax.set_title("Model Comparison by Test F1")
-    ax.set_xlabel("Model and Feature Set")
-    ax.set_ylabel("Test F1 at Selected Threshold")
-    ax.tick_params(axis="x", rotation=20)
-    ax.legend(title="Feature Set")
+    plot_data = comparison.melt(
+        id_vars=["model_name"],
+        value_vars=["selected_validation_precision", "selected_validation_recall", "selected_validation_f1"],
+        var_name="metric",
+        value_name="score",
+    )
+    fig, ax = plt.subplots(figsize=(9, 5))
+    sns.barplot(data=plot_data, x="model_name", y="score", hue="metric", ax=ax)
+    ax.set_title("Validation Model Comparison")
+    ax.set_xlabel("Model")
+    ax.set_ylabel("Score")
+    ax.set_ylim(0, 1.05)
+    ax.legend(title="")
     fig.tight_layout()
     fig.savefig(FIG_DIR / "model_comparison.png", dpi=160)
     plt.close(fig)
@@ -233,12 +171,11 @@ def plot_threshold_recall_f1(threshold_analysis: pd.DataFrame) -> None:
     plt.close(fig)
 
 
-def plot_confusion_matrix(selected_state: Dict[str, object]) -> None:
-    row = selected_state["row"]
+def plot_confusion_matrix(test_metrics: Dict[str, object]) -> None:
     matrix = pd.DataFrame(
         [
-        [row["test_true_negatives"], row["test_false_positives"]],
-        [row["test_false_negatives"], row["test_true_positives"]],
+            [test_metrics["true_negatives"], test_metrics["false_positives"]],
+            [test_metrics["false_negatives"], test_metrics["true_positives"]],
         ]
     ).to_numpy()
     fig, ax = plt.subplots(figsize=(6, 5))
@@ -252,19 +189,14 @@ def plot_confusion_matrix(selected_state: Dict[str, object]) -> None:
     plt.close(fig)
 
 
-def plot_precision_recall_curve(selected_state: Dict[str, object]) -> None:
-    model = selected_state["model"]
-    row = selected_state["row"]
-    include_contract_length = row["feature_set"] == "with_contract_length"
-    x_test, y_test = split_features_target(
-        selected_state["test_df"],
-        include_contract_length=include_contract_length,
+def plot_precision_recall_curve(test_metrics: Dict[str, object]) -> None:
+    precision, recall, _ = precision_recall_curve(
+        test_metrics["y_test"],
+        test_metrics["probability"],
     )
-    probability = predict_positive_probability(model, x_test)
-    precision, recall, _ = precision_recall_curve(y_test, probability)
     fig, ax = plt.subplots(figsize=(7, 5))
     ax.plot(recall, precision)
-    ax.set_title("Selected Model Precision-Recall Curve")
+    ax.set_title("Selected Model Test Precision-Recall Curve")
     ax.set_xlabel("Recall")
     ax.set_ylabel("Precision")
     ax.set_xlim(0, 1)
@@ -274,20 +206,16 @@ def plot_precision_recall_curve(selected_state: Dict[str, object]) -> None:
     plt.close(fig)
 
 
-def plot_contract_length_stability(
-    selected_state: Dict[str, object],
+def plot_contract_actual_vs_predicted(
     test_df: pd.DataFrame,
+    test_metrics: Dict[str, object],
 ) -> pd.DataFrame:
-    model = selected_state["model"]
-    row = selected_state["row"]
-    include_contract_length = row["feature_set"] == "with_contract_length"
-    x_test, _ = split_features_target(test_df, include_contract_length=include_contract_length)
-    probability = predict_positive_probability(model, x_test)
-    threshold = row["selected_threshold"]
-    stability = test_df[["contract_length", "churn"]].copy()
-    stability["predicted_churn"] = (probability >= threshold).astype(int)
-    stability_summary = (
-        stability.groupby("contract_length")
+    stability = test_df[["contract", "churn"]].copy()
+    stability["predicted_churn"] = (
+        test_metrics["probability"] >= test_metrics["threshold"]
+    ).astype(int)
+    summary = (
+        stability.groupby("contract", observed=True)
         .agg(
             records=("churn", "size"),
             actual_churn_rate=("churn", "mean"),
@@ -295,96 +223,103 @@ def plot_contract_length_stability(
         )
         .reset_index()
     )
-    plot_data = stability_summary.melt(
-        id_vars=["contract_length"],
+    plot_data = summary.melt(
+        id_vars=["contract"],
         value_vars=["actual_churn_rate", "predicted_churn_rate"],
         var_name="rate_type",
         value_name="rate",
     )
     plot_data["rate"] = plot_data["rate"] * 100
     fig, ax = plt.subplots(figsize=(8, 5))
-    sns.barplot(data=plot_data, x="contract_length", y="rate", hue="rate_type", ax=ax)
-    ax.set_title("Contract Length Actual vs Predicted Churn")
-    ax.set_xlabel("Contract Length")
+    sns.barplot(data=plot_data, x="contract", y="rate", hue="rate_type", ax=ax)
+    ax.set_title("Contract Actual vs Predicted Churn")
+    ax.set_xlabel("Contract")
     ax.set_ylabel("Rate")
-    ax.set_ylim(0, 110)
+    ax.set_ylim(0, max(70, plot_data["rate"].max() + 10))
     ax.legend(title="")
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "contract_length_stability.png", dpi=160)
+    fig.savefig(FIG_DIR / "contract_actual_vs_predicted.png", dpi=160)
     plt.close(fig)
-    return stability_summary
+    return summary
 
 
 def dataframe_to_markdown(frame: pd.DataFrame) -> str:
-    """Render a small dataframe as a GitHub-flavored markdown table."""
     display = frame.copy()
     for column in display.columns:
         if pd.api.types.is_float_dtype(display[column]):
             display[column] = display[column].map(lambda value: f"{value:.4f}")
     headers = [str(column) for column in display.columns]
     rows = display.astype(str).values.tolist()
-    header_row = "| " + " | ".join(headers) + " |"
-    separator_row = "| " + " | ".join(["---"] * len(headers)) + " |"
-    body_rows = ["| " + " | ".join(row) + " |" for row in rows]
-    return "\n".join([header_row, separator_row] + body_rows)
+    return "\n".join(
+        [
+            "| " + " | ".join(headers) + " |",
+            "| " + " | ".join(["---"] * len(headers)) + " |",
+            *["| " + " | ".join(row) + " |" for row in rows],
+        ]
+    )
 
 
 def generate_shap_outputs(selected_state: Dict[str, object]) -> pd.DataFrame:
-    model = selected_state["model"]
-    row = selected_state["row"]
-    include_contract_length = row["feature_set"] == "with_contract_length"
-    validation_split = selected_state["validation_split"]
-    features, _ = split_features_target(
-        validation_split,
-        include_contract_length=include_contract_length,
-    )
+    validation_df = selected_state["validation_df"]
+    features, _ = split_features_target(validation_df)
     background = features.sample(n=min(100, len(features)), random_state=RANDOM_STATE)
     explain = features.sample(n=min(300, len(features)), random_state=RANDOM_STATE + 1)
-    save_shap_summary_plot(model, background, explain, FIG_DIR / "shap_summary.png")
-    return mean_absolute_shap_values(model, background, explain).head(12)
+    save_shap_summary_plot(selected_state["model"], background, explain, FIG_DIR / "shap_summary.png")
+    return mean_absolute_shap_values(selected_state["model"], background, explain).head(12)
 
 
 def write_modeling_summary(
+    df: pd.DataFrame,
+    train_df: pd.DataFrame,
+    validation_df: pd.DataFrame,
+    test_df: pd.DataFrame,
     comparison: pd.DataFrame,
     threshold_analysis: pd.DataFrame,
     selected_state: Dict[str, object],
-    recommendation: dict,
-    recommendation_reason: str,
-    stability_summary: pd.DataFrame,
+    test_metrics: Dict[str, object],
+    contract_summary: pd.DataFrame,
     shap_summary: pd.DataFrame,
 ) -> None:
     selected = selected_state["row"]
     lines = [
         "# Modeling Summary",
         "",
+        "## Dataset Split",
+        "",
+        f"- Clean dataset rows: `{len(df):,}`",
+        f"- Train / validation / test rows: `{len(train_df):,}` / `{len(validation_df):,}` / `{len(test_df):,}`",
+        "- Split strategy: stratified 60/20/20 split from the cleaned Telco dataset.",
+        "",
         "## Selected Model",
         "",
-        f"- Validation-selected model: `{selected['model_name']}` using `{selected['feature_set']}`.",
+        f"- Validation-selected model: `{selected['model_name']}`.",
         f"- Selected threshold: `{selected['selected_threshold']:.2f}`.",
-        f"- Validation recall/F1 at selected threshold: `{selected['selected_validation_recall']:.3f}` / `{selected['selected_validation_f1']:.3f}`.",
-        f"- Test precision/recall/F1: `{selected['test_precision']:.3f}` / `{selected['test_recall']:.3f}` / `{selected['test_f1']:.3f}`.",
-        f"- Test ROC-AUC / PR-AUC: `{selected['test_roc_auc']:.3f}` / `{selected['test_pr_auc']:.3f}`.",
+        f"- Validation precision/recall/F1: `{selected['selected_validation_precision']:.3f}` / `{selected['selected_validation_recall']:.3f}` / `{selected['selected_validation_f1']:.3f}`.",
+        f"- Test precision/recall/F1: `{test_metrics['precision']:.3f}` / `{test_metrics['recall']:.3f}` / `{test_metrics['f1']:.3f}`.",
+        f"- Test ROC-AUC / PR-AUC: `{test_metrics['roc_auc']:.3f}` / `{test_metrics['pr_auc']:.3f}`.",
         "",
-        "## Business-Safe Recommendation",
+        "## Model Comparison",
         "",
-        f"- Recommended model for the portfolio narrative: `{recommendation['model_name']}` using `{recommendation['feature_set']}`.",
-        f"- Reason: {recommendation_reason}",
-        "",
-        "## Top Model Comparison",
-        "",
-        dataframe_to_markdown(comparison.head(8)),
+        dataframe_to_markdown(comparison),
         "",
         "## Threshold Analysis for Selected Model",
         "",
         dataframe_to_markdown(threshold_analysis),
         "",
-        "## Contract Length Stability",
+        "## Contract Sanity Check",
         "",
-        dataframe_to_markdown(stability_summary),
+        dataframe_to_markdown(contract_summary),
         "",
         "## Top SHAP Drivers",
         "",
         dataframe_to_markdown(shap_summary),
+        "",
+        "## Notes",
+        "",
+        "- Logistic Regression is the traditional benchmark; XGBoost is the modern nonlinear model.",
+        "- Model and threshold selection use validation results only.",
+        "- The held-out test set is used after selection to estimate final generalization performance.",
+        "- SHAP values explain model behavior; they should not be presented as causal effects.",
         "",
     ]
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")
@@ -409,8 +344,9 @@ def write_notebook() -> None:
         "cells": [
             markdown(
                 "# 02 Modeling and Explainability\n\n"
-                "This notebook runs the Iteration 2 churn modeling workflow: model comparison, "
-                "threshold selection, `contract_length` stability checks, and SHAP explainability."
+                "This notebook runs the Iteration 2 churn modeling workflow for the Telco "
+                "dataset: Logistic Regression vs XGBoost, validation threshold selection, "
+                "held-out test evaluation, and SHAP explainability."
             ),
             markdown("## Reproduce Iteration 2 Outputs"),
             code(
@@ -429,13 +365,13 @@ def write_notebook() -> None:
                 "- `reports/model_comparison.csv`\n"
                 "- `reports/threshold_analysis.csv`\n"
                 "- `reports/modeling_summary.md`\n"
-                "- modeling and SHAP figures under `reports/figures/`"
+                "- Modeling, contract sanity-check, and SHAP figures under `reports/figures/`"
             ),
             markdown(
                 "## Interpretation Checklist\n\n"
+                "- Compare the traditional Logistic Regression benchmark against XGBoost.\n"
                 "- Use validation metrics to select the model and threshold.\n"
                 "- Use the test set once for final reporting.\n"
-                "- Compare full-feature and no-`contract_length` variants before treating contract length as a stable driver.\n"
                 "- Connect SHAP drivers to business recommendations, not causal claims."
             ),
         ],
@@ -456,41 +392,37 @@ def write_notebook() -> None:
 def main() -> None:
     sns.set_theme(style="whitegrid", context="notebook")
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    train_df, test_df = load_clean_data(ROOT / "data" / "raw")
 
-    comparison, threshold_analysis, selected_state = fit_and_evaluate_models(train_df, test_df)
-    recommendation, recommendation_reason = choose_business_safe_model(
-        comparison,
-        selected_state["fitted_models"],
-        test_df,
-    )
+    df = load_clean_data(ROOT / "data" / "raw")
+    train_df, validation_df, test_df = make_splits(df)
+    comparison, threshold_analysis, selected_state = fit_and_select_model(train_df, validation_df)
+    test_metrics = evaluate_selected_on_test(selected_state, test_df)
 
     comparison.to_csv(MODEL_COMPARISON_PATH, index=False)
     threshold_analysis.to_csv(THRESHOLD_ANALYSIS_PATH, index=False)
-
     plot_model_comparison(comparison)
     plot_threshold_recall_f1(threshold_analysis)
-    plot_confusion_matrix(selected_state)
-    plot_precision_recall_curve(selected_state)
-    stability_summary = plot_contract_length_stability(selected_state, test_df)
+    plot_confusion_matrix(test_metrics)
+    plot_precision_recall_curve(test_metrics)
+    contract_summary = plot_contract_actual_vs_predicted(test_df, test_metrics)
     shap_summary = generate_shap_outputs(selected_state)
-
     write_modeling_summary(
+        df,
+        train_df,
+        validation_df,
+        test_df,
         comparison,
         threshold_analysis,
         selected_state,
-        recommendation,
-        recommendation_reason,
-        stability_summary,
+        test_metrics,
+        contract_summary,
         shap_summary,
     )
     write_notebook()
 
     print(f"Selected model: {selected_state['row']['model_name']}")
-    print(f"Selected feature set: {selected_state['row']['feature_set']}")
     print(f"Selected threshold: {selected_state['row']['selected_threshold']:.2f}")
-    print(f"Test F1: {selected_state['row']['test_f1']:.3f}")
-    print(f"Recommended model: {recommendation['model_name']} ({recommendation['feature_set']})")
+    print(f"Test F1: {test_metrics['f1']:.3f}")
     print(f"Wrote {MODEL_COMPARISON_PATH.relative_to(ROOT)}")
     print(f"Wrote {THRESHOLD_ANALYSIS_PATH.relative_to(ROOT)}")
     print(f"Wrote {REPORT_PATH.relative_to(ROOT)}")

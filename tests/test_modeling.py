@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 
 from churn_prediction.modeling import (
+    build_candidate_models,
     build_threshold_table,
     evaluate_predictions,
     select_threshold,
@@ -10,6 +11,16 @@ from churn_prediction.modeling import (
 
 
 class ModelingUtilsTest(unittest.TestCase):
+    def test_build_candidate_models_returns_traditional_and_xgboost_models(self):
+        models = build_candidate_models(random_state=42)
+
+        self.assertEqual(set(models), {"logistic_regression", "xgboost"})
+        self.assertEqual(
+            models["logistic_regression"].named_steps["model"].__class__.__name__,
+            "LogisticRegression",
+        )
+        self.assertEqual(models["xgboost"].named_steps["model"].__class__.__name__, "XGBClassifier")
+
     def test_evaluate_predictions_returns_expected_metric_keys(self):
         y_true = np.array([0, 0, 1, 1])
         y_probability = np.array([0.1, 0.4, 0.6, 0.9])

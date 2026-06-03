@@ -4,8 +4,6 @@ from typing import Dict, Iterable
 
 import numpy as np
 import pandas as pd
-from sklearn.dummy import DummyClassifier
-from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
@@ -16,6 +14,7 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.pipeline import Pipeline
+from xgboost import XGBClassifier
 
 from churn_prediction.features import build_preprocessor
 
@@ -24,20 +23,13 @@ DEFAULT_THRESHOLDS = np.round(np.arange(0.05, 1.0, 0.05), 2)
 
 
 def build_candidate_models(
-    include_contract_length: bool = True,
     random_state: int = 42,
 ) -> Dict[str, Pipeline]:
     """Return candidate model pipelines for churn prediction."""
     return {
-        "dummy_prior": Pipeline(
-            steps=[
-                ("preprocessor", build_preprocessor(include_contract_length)),
-                ("model", DummyClassifier(strategy="prior")),
-            ]
-        ),
         "logistic_regression": Pipeline(
             steps=[
-                ("preprocessor", build_preprocessor(include_contract_length)),
+                ("preprocessor", build_preprocessor()),
                 (
                     "model",
                     LogisticRegression(
@@ -49,30 +41,20 @@ def build_candidate_models(
                 ),
             ]
         ),
-        "random_forest": Pipeline(
+        "xgboost": Pipeline(
             steps=[
-                ("preprocessor", build_preprocessor(include_contract_length)),
+                ("preprocessor", build_preprocessor()),
                 (
                     "model",
-                    RandomForestClassifier(
-                        n_estimators=80,
-                        min_samples_leaf=25,
-                        class_weight="balanced_subsample",
+                    XGBClassifier(
+                        n_estimators=120,
+                        max_depth=3,
+                        learning_rate=0.05,
+                        subsample=0.9,
+                        colsample_bytree=0.9,
+                        eval_metric="logloss",
                         random_state=random_state,
                         n_jobs=1,
-                    ),
-                ),
-            ]
-        ),
-        "hist_gradient_boosting": Pipeline(
-            steps=[
-                ("preprocessor", build_preprocessor(include_contract_length)),
-                (
-                    "model",
-                    HistGradientBoostingClassifier(
-                        max_iter=120,
-                        learning_rate=0.08,
-                        random_state=random_state,
                     ),
                 ),
             ]

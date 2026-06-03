@@ -1,76 +1,78 @@
 # Modeling Summary
 
+## Dataset Split
+
+- Clean dataset rows: `7,032`
+- Train / validation / test rows: `4,219` / `1,406` / `1,407`
+- Split strategy: stratified 60/20/20 split from the cleaned Telco dataset.
+
 ## Selected Model
 
-- Validation-selected model: `hist_gradient_boosting` using `with_contract_length`.
-- Selected threshold: `0.05`.
-- Validation recall/F1 at selected threshold: `1.000` / `1.000`.
-- Test precision/recall/F1: `0.488` / `0.999` / `0.656`.
-- Test ROC-AUC / PR-AUC: `0.679` / `0.562`.
+- Validation-selected model: `logistic_regression`.
+- Selected threshold: `0.55`.
+- Validation precision/recall/F1: `0.533` / `0.773` / `0.631`.
+- Test precision/recall/F1: `0.530` / `0.794` / `0.636`.
+- Test ROC-AUC / PR-AUC: `0.849` / `0.637`.
 
-## Business-Safe Recommendation
+## Model Comparison
 
-- Recommended model for the portfolio narrative: `hist_gradient_boosting` using `without_contract_length`.
-- Reason: No-contract feature set is recommended because full feature set overpredicted monthly-contract churn by more than 20 percentage points.
-
-## Top Model Comparison
-
-| feature_set | model_name | validation_roc_auc | validation_pr_auc | validation_precision_0_50 | validation_recall_0_50 | validation_f1_0_50 | selected_threshold | selected_validation_precision | selected_validation_recall | selected_validation_f1 | meets_recall_floor | test_roc_auc | test_pr_auc | test_precision | test_recall | test_f1 | test_true_negatives | test_false_positives | test_false_negatives | test_true_positives |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| with_contract_length | hist_gradient_boosting | 1.0000 | 1.0000 | 0.9997 | 0.9998 | 0.9998 | 0.0500 | 0.9997 | 1.0000 | 0.9998 | True | 0.6794 | 0.5622 | 0.4881 | 0.9988 | 0.6557 | 1942 | 31939 | 38 | 30455 |
-| with_contract_length | random_forest | 1.0000 | 1.0000 | 0.9998 | 0.9913 | 0.9955 | 0.3500 | 0.9986 | 0.9981 | 0.9983 | True | 0.6547 | 0.5707 | 0.4888 | 0.9986 | 0.6563 | 2035 | 31846 | 42 | 30451 |
-| without_contract_length | hist_gradient_boosting | 0.9895 | 0.9946 | 0.9997 | 0.9788 | 0.9891 | 0.3000 | 0.9997 | 0.9788 | 0.9891 | True | 0.6616 | 0.5726 | 0.4954 | 0.9988 | 0.6623 | 2863 | 31018 | 38 | 30455 |
-| without_contract_length | random_forest | 0.9895 | 0.9946 | 0.9999 | 0.9767 | 0.9882 | 0.4000 | 0.9997 | 0.9778 | 0.9886 | True | 0.6654 | 0.5791 | 0.4957 | 0.9986 | 0.6625 | 2905 | 30976 | 44 | 30449 |
-| with_contract_length | logistic_regression | 0.9594 | 0.9742 | 0.9397 | 0.8712 | 0.9042 | 0.4500 | 0.9283 | 0.8832 | 0.9052 | True | 0.6895 | 0.6395 | 0.5263 | 0.9899 | 0.6872 | 6707 | 27174 | 307 | 30186 |
-| without_contract_length | logistic_regression | 0.9283 | 0.9537 | 0.9021 | 0.8300 | 0.8646 | 0.4000 | 0.8675 | 0.8669 | 0.8672 | True | 0.7744 | 0.7286 | 0.5304 | 0.9852 | 0.6896 | 7287 | 26594 | 451 | 30042 |
-| with_contract_length | dummy_prior | 0.5000 | 0.5671 | 0.5671 | 1.0000 | 0.7238 | 0.0500 | 0.5671 | 1.0000 | 0.7238 | True | 0.5000 | 0.4737 | 0.4737 | 1.0000 | 0.6429 | 0 | 33881 | 0 | 30493 |
-| without_contract_length | dummy_prior | 0.5000 | 0.5671 | 0.5671 | 1.0000 | 0.7238 | 0.0500 | 0.5671 | 1.0000 | 0.7238 | True | 0.5000 | 0.4737 | 0.4737 | 1.0000 | 0.6429 | 0 | 33881 | 0 | 30493 |
+| model_name | validation_roc_auc | validation_pr_auc | validation_precision_0_50 | validation_recall_0_50 | validation_f1_0_50 | selected_threshold | selected_validation_precision | selected_validation_recall | selected_validation_f1 | meets_recall_floor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| logistic_regression | 0.8343 | 0.6246 | 0.5000 | 0.7995 | 0.6152 | 0.5500 | 0.5332 | 0.7727 | 0.6310 | True |
+| xgboost | 0.8377 | 0.6395 | 0.6439 | 0.4786 | 0.5491 | 0.3000 | 0.5299 | 0.7594 | 0.6242 | True |
 
 ## Threshold Analysis for Selected Model
 
-| threshold | precision | recall | f1 | feature_set | model_name |
-| --- | --- | --- | --- | --- | --- |
-| 0.0500 | 0.9997 | 1.0000 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.1000 | 0.9997 | 1.0000 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.1500 | 0.9997 | 1.0000 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.2000 | 0.9997 | 1.0000 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.2500 | 0.9997 | 1.0000 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.3000 | 0.9997 | 0.9999 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.3500 | 0.9997 | 0.9999 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.4000 | 0.9997 | 0.9999 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.4500 | 0.9997 | 0.9998 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.5000 | 0.9997 | 0.9998 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.5500 | 0.9998 | 0.9997 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.6000 | 0.9998 | 0.9997 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.6500 | 0.9999 | 0.9997 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.7000 | 0.9999 | 0.9997 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.7500 | 0.9999 | 0.9997 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.8000 | 0.9999 | 0.9996 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.8500 | 1.0000 | 0.9996 | 0.9998 | with_contract_length | hist_gradient_boosting |
-| 0.9000 | 1.0000 | 0.9995 | 0.9997 | with_contract_length | hist_gradient_boosting |
-| 0.9500 | 1.0000 | 0.9993 | 0.9996 | with_contract_length | hist_gradient_boosting |
+| threshold | precision | recall | f1 | model_name |
+| --- | --- | --- | --- | --- |
+| 0.0500 | 0.3112 | 0.9920 | 0.4738 | logistic_regression |
+| 0.1000 | 0.3414 | 0.9813 | 0.5066 | logistic_regression |
+| 0.1500 | 0.3588 | 0.9652 | 0.5232 | logistic_regression |
+| 0.2000 | 0.3790 | 0.9545 | 0.5426 | logistic_regression |
+| 0.2500 | 0.3957 | 0.9385 | 0.5567 | logistic_regression |
+| 0.3000 | 0.4159 | 0.9251 | 0.5738 | logistic_regression |
+| 0.3500 | 0.4326 | 0.9091 | 0.5862 | logistic_regression |
+| 0.4000 | 0.4488 | 0.8556 | 0.5888 | logistic_regression |
+| 0.4500 | 0.4727 | 0.8342 | 0.6035 | logistic_regression |
+| 0.5000 | 0.5000 | 0.7995 | 0.6152 | logistic_regression |
+| 0.5500 | 0.5332 | 0.7727 | 0.6310 | logistic_regression |
+| 0.6000 | 0.5510 | 0.7219 | 0.6250 | logistic_regression |
+| 0.6500 | 0.5812 | 0.6604 | 0.6183 | logistic_regression |
+| 0.7000 | 0.5929 | 0.5802 | 0.5865 | logistic_regression |
+| 0.7500 | 0.6441 | 0.5080 | 0.5680 | logistic_regression |
+| 0.8000 | 0.6901 | 0.3930 | 0.5009 | logistic_regression |
+| 0.8500 | 0.7339 | 0.2139 | 0.3313 | logistic_regression |
+| 0.9000 | 0.8000 | 0.0535 | 0.1003 | logistic_regression |
+| 0.9500 | 0.0000 | 0.0000 | 0.0000 | logistic_regression |
 
-## Contract Length Stability
+## Contract Sanity Check
 
-| contract_length | records | actual_churn_rate | predicted_churn_rate |
+| contract | records | actual_churn_rate | predicted_churn_rate |
 | --- | --- | --- | --- |
-| Annual | 21410 | 0.4622 | 0.9544 |
-| Monthly | 22130 | 0.5161 | 1.0000 |
-| Quarterly | 20834 | 0.4405 | 0.9519 |
+| Month-to-month | 798 | 0.4223 | 0.6842 |
+| One year | 291 | 0.1100 | 0.0481 |
+| Two year | 318 | 0.0157 | 0.0000 |
 
 ## Top SHAP Drivers
 
 | feature | mean_abs_shap |
 | --- | --- |
-| support_calls | 2.6436 |
-| age | 1.8964 |
-| total_spend | 1.7964 |
-| contract_length_Monthly | 1.2730 |
-| payment_delay | 1.2354 |
-| last_interaction | 1.0593 |
-| gender_Female | 0.7828 |
-| tenure | 0.4584 |
-| usage_frequency | 0.3502 |
-| gender_Male | 0.2710 |
-| subscription_type_Basic | 0.1571 |
-| contract_length_Annual | 0.0033 |
+| tenure | 1.0974 |
+| total_charges | 0.5099 |
+| monthly_charges | 0.3932 |
+| contract_Month-to-month | 0.3329 |
+| internet_service_Fiber optic | 0.2947 |
+| contract_Two year | 0.2720 |
+| internet_service_DSL | 0.2643 |
+| paperless_billing_No | 0.1190 |
+| streaming_tv_Yes | 0.1106 |
+| multiple_lines_No | 0.1071 |
+| tech_support_No | 0.1060 |
+| streaming_movies_Yes | 0.1011 |
+
+## Notes
+
+- Logistic Regression is the traditional benchmark; XGBoost is the modern nonlinear model.
+- Model and threshold selection use validation results only.
+- The held-out test set is used after selection to estimate final generalization performance.
+- SHAP values explain model behavior; they should not be presented as causal effects.
