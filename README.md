@@ -1,6 +1,47 @@
 # Customer Churn Prediction
 
-Portfolio machine learning project for predicting telecom customer churn, explaining key churn drivers, and translating model outputs into retention actions.
+End-to-end machine learning case study for predicting telecom customer churn, explaining churn drivers, and serving retention-risk predictions through a FastAPI endpoint.
+
+## At a Glance
+
+| Area | Result |
+| --- | --- |
+| Dataset | Telco Customer Churn, 7,032 cleaned customer records |
+| Business objective | Retention screening with churn recall >= 0.75 |
+| Selected model | Logistic Regression with class balancing |
+| Held-out test performance | Precision 0.527, Recall 0.807, F1 0.638, ROC-AUC 0.849 |
+| Explainability | SHAP summary with tenure, charges, contract, and internet service as top drivers |
+| Serving | FastAPI `/health` and `/predict` endpoints |
+
+## Project Highlights
+
+- Built a reproducible data cleaning and validation pipeline for the Telco churn dataset.
+- Compared Logistic Regression and XGBoost with recall-constrained threshold tuning.
+- Chose the simpler Logistic Regression model because it met the recall goal, stayed within the validation F1 simplicity margin, and generalized slightly better on the held-out test set.
+- Generated portfolio-ready EDA, modeling, threshold, contract sanity-check, and SHAP reports.
+- Added a local model training script and FastAPI prediction service without committing binary model artifacts.
+
+## Quick Demo
+
+Train the selected model:
+
+```bash
+PYTHONPATH=src python3 scripts/train_model.py
+```
+
+Start the API:
+
+```bash
+PYTHONPATH=src python3 -m uvicorn churn_prediction.api:app --reload
+```
+
+Send an example prediction request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  --data @examples/predict_request.json
+```
 
 ## Project Goal
 
