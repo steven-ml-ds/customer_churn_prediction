@@ -13,6 +13,7 @@ End-to-end machine learning case study for predicting telecom customer churn, ex
 | Business threshold | Cost-sensitive threshold analysis recommends 0.10 under the sample cost matrix |
 | Retention strategy | Top 30% risk segment captures 69.25% of churners in the held-out test split |
 | Explainability | SHAP summary with tenure, charges, contract, and internet service as top drivers |
+| Model reliability | Platt calibration improves probability calibration; raw API score is best treated as a ranking signal |
 | Serving | FastAPI `/health` and `/predict` endpoints |
 
 ## Project Highlights
@@ -20,7 +21,8 @@ End-to-end machine learning case study for predicting telecom customer churn, ex
 - Built a reproducible data cleaning and validation pipeline for the Telco churn dataset.
 - Compared Logistic Regression and XGBoost with recall-constrained threshold tuning.
 - Chose the simpler Logistic Regression model because it met the recall goal, stayed within the validation F1 simplicity margin, and generalized slightly better on the held-out test set.
-- Generated portfolio-ready EDA, modeling, threshold, error analysis, business cost, retention ROI, and SHAP reports.
+- Generated portfolio-ready EDA, modeling, threshold, error analysis, business cost, retention ROI, calibration, and SHAP reports.
+- Added customer-level local explanations for high-, medium-, and low-risk predictions.
 - Added a local model training script and FastAPI prediction service without committing binary model artifacts.
 
 ## Quick Demo
@@ -135,6 +137,18 @@ Key business outputs:
 
 Under the sample cost matrix, the business-value threshold is `0.10`, which prioritizes very high churn recall when false negatives are expensive. For campaign planning, targeting the top `30%` highest-risk customers captures `69.25%` of churners in the held-out test split and produces the highest simulated net value among the tested campaign sizes.
 
+## Model Reliability
+
+Iteration 5 checks whether churn scores should be interpreted as exact probabilities or as relative risk scores.
+
+Reliability outputs:
+
+- Calibration analysis: [reports/calibration_analysis.md](/Users/yun/projects/customer_churn_prediction/reports/calibration_analysis.md)
+- Calibration comparison: [reports/calibration_comparison.csv](/Users/yun/projects/customer_churn_prediction/reports/calibration_comparison.csv)
+- Customer case studies: [reports/customer_case_studies.md](/Users/yun/projects/customer_churn_prediction/reports/customer_case_studies.md)
+
+The raw selected model has stronger use as a ranking and thresholding tool than as a literal probability estimator. On the held-out test split, Platt/sigmoid calibration improves expected calibration error from `0.1596` to `0.0237`. The current API keeps the raw selected model for consistency with Iteration 2 and Iteration 4, but production probability messaging should either use calibrated probabilities or describe scores as relative churn risk.
+
 ## Key Findings
 
 - Month-to-month contracts have much higher churn rates than one-year or two-year contracts.
@@ -142,7 +156,9 @@ Under the sample cost matrix, the business-value threshold is `0.10`, which prio
 - Higher monthly charges and fiber optic internet service are associated with higher churn risk.
 - False positives often look like true churners: short tenure, high monthly charges, and month-to-month contracts.
 - False negatives tend to include churners with lower monthly charges or longer tenure, making them less obvious outreach targets.
+- Raw churn scores overestimate absolute churn probability on this split; calibrated probabilities are better if the business needs literal probability language.
 - SHAP explanations rank tenure, total charges, monthly charges, contract type, and internet service among the strongest model drivers.
+- Local SHAP case studies show why high-, medium-, and low-risk customers receive different scores, but one-hot encoded category contributions should be read as model mechanics rather than causal statements.
 - SHAP is computed on a sampled validation subset, not the held-out test split, to keep explainability aligned with the validation-time model selection workflow.
 - Because this is observational customer data, model explanations should be used as decision support rather than causal proof.
 
@@ -168,15 +184,19 @@ customer_churn_prediction/
 │   ├── error_analysis.md
 │   ├── business_cost_analysis.md
 │   ├── retention_strategy_simulation.md
+│   ├── calibration_analysis.md
+│   ├── customer_case_studies.md
 │   ├── threshold_analysis.csv
 │   ├── tuning_results.csv
 │   ├── threshold_profit_analysis.csv
 │   ├── retention_strategy_simulation.csv
+│   ├── calibration_comparison.csv
 │   └── figures/
 ├── scripts/
 │   ├── generate_iteration1_outputs.py
 │   ├── generate_iteration2_outputs.py
 │   ├── generate_iteration4_outputs.py
+│   ├── generate_iteration5_outputs.py
 │   └── train_model.py
 ├── src/
 │   └── churn_prediction/
@@ -185,6 +205,7 @@ customer_churn_prediction/
 │       ├── explainability.py
 │       ├── features.py
 │       ├── modeling.py
+│       ├── reliability.py
 │       └── serving.py
 ├── examples/
 │   └── predict_request.json
@@ -219,6 +240,7 @@ Regenerate reports and figures:
 MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration1_outputs.py
 MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration2_outputs.py
 MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src:scripts python3 scripts/generate_iteration4_outputs.py
+MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src:scripts python3 scripts/generate_iteration5_outputs.py
 ```
 
 ## Run the API Locally
@@ -307,3 +329,12 @@ Completed:
 - Added cost-sensitive threshold analysis with a configurable cost matrix
 - Added retention campaign ROI simulation for top-risk customer segments
 - Updated README business framing from model reporting to retention decision support
+
+### Iteration 5: Model Reliability and Local Explainability
+
+Completed:
+
+- Compared raw, Platt-calibrated, and isotonic-calibrated probabilities
+- Added calibration curve and Brier/ECE reliability report
+- Documented when to treat model output as ranking score vs literal probability
+- Added local SHAP case studies for representative high-, medium-, and low-risk customers
