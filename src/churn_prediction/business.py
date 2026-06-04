@@ -9,6 +9,14 @@ import pandas as pd
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 
 
+SEGMENT_ORDER = [
+    "high_value_high_risk",
+    "high_value_low_risk",
+    "low_value_high_risk",
+    "low_value_low_risk",
+]
+
+
 def build_prediction_outcomes(
     df: pd.DataFrame,
     churn_probability: np.ndarray,
@@ -67,6 +75,77 @@ def build_threshold_value_table(
             }
         )
     return pd.DataFrame(rows)
+
+
+def add_clv_priority_scores(
+    scored_df: pd.DataFrame,
+    expected_remaining_months: int = 12,
+) -> pd.DataFrame:
+    """Estimate CLV proxy and rank customers by churn-risk-weighted value."""
+    prioritized = scored_df.copy()
+    prioritized["estimated_clv"] = (
+        prioritized["monthly_charges"] * expected_remaining_months
+    ).round(2)
+    prioritized["clv_priority_score"] = (
+        prioritized["churn_probability"] * prioritized["estimated_clv"]
+    ).round(4)
+    prioritized["risk_rank"] = (
+        prioritized["churn_probability"].rank(method="first", ascending=False).astype(int)
+    )
+    prioritized["clv_priority_rank"] = (
+        prioritized["clv_priority_score"].rank(method="first", ascending=False).astype(int)
+    )
+    top_20_cutoff = max(1, int(np.ceil(len(prioritized) * 0.20)))
+    top_50_cutoff = max(1, int(np.ceil(len(prioritized) * 0.50)))
+    conditions = [
+        prioritized["clv_priority_rank"] <= top_20_cutoff,
+        prioritized["clv_priority_rank"] <= top_50_cutoff,
+    ]
+    prioritized["priority_tier"] = np.select(
+        conditions,
+        ["top_20", "top_50"],
+        default="lower_priority",
+    )
+    return prioritized
+
+
+def build_customer_segment_summary(scored_df: pd.DataFrame) -> pd.DataFrame:
+    """Summarize customers across risk and CLV business quadrants."""
+    segmented = scored_df.copy()
+    if "clv_priority_score" not in segmented.columns:
+        segmented["clv_priority_score"] = (
+            segmented["churn_probability"] * segmented["estimated_clv"]
+        )
+    risk_cutoff = segmented["churn_probability"].median()
+    clv_cutoff = segmented["estimated_clv"].median()
+    high_risk = segmented["churn_probability"] >= risk_cutoff
+    high_value = segmented["estimated_clv"] >= clv_cutoff
+    conditions = [
+        high_value & high_risk,
+        high_value & ~high_risk,
+        ~high_value & high_risk,
+        ~high_value & ~high_risk,
+    ]
+    segmented["segment"] = np.select(conditions, SEGMENT_ORDER, default="low_value_low_risk")
+    summary = (
+        segmented.groupby("segment", observed=True)
+        .agg(
+            customers=("customer_id", "size"),
+            churners=("churn", "sum"),
+            churn_rate=("churn", "mean"),
+            avg_churn_probability=("churn_probability", "mean"),
+            avg_estimated_clv=("estimated_clv", "mean"),
+            total_estimated_clv=("estimated_clv", "sum"),
+            avg_priority_score=("clv_priority_score", "mean"),
+        )
+        .reset_index()
+    )
+    summary["segment"] = pd.Categorical(
+        summary["segment"],
+        categories=SEGMENT_ORDER,
+        ordered=True,
+    )
+    return summary.sort_values("segment").reset_index(drop=True)
 
 
 def build_retention_strategy_table(
