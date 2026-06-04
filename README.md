@@ -10,6 +10,8 @@ End-to-end machine learning case study for predicting telecom customer churn, ex
 | Business objective | Retention screening with churn recall >= 0.75 |
 | Selected model | Logistic Regression with class balancing |
 | Held-out test performance | Precision 0.527, Recall 0.807, F1 0.638, ROC-AUC 0.849 |
+| Business threshold | Cost-sensitive threshold analysis recommends 0.10 under the sample cost matrix |
+| Retention strategy | Top 30% risk segment captures 69.25% of churners in the held-out test split |
 | Explainability | SHAP summary with tenure, charges, contract, and internet service as top drivers |
 | Serving | FastAPI `/health` and `/predict` endpoints |
 
@@ -18,7 +20,7 @@ End-to-end machine learning case study for predicting telecom customer churn, ex
 - Built a reproducible data cleaning and validation pipeline for the Telco churn dataset.
 - Compared Logistic Regression and XGBoost with recall-constrained threshold tuning.
 - Chose the simpler Logistic Regression model because it met the recall goal, stayed within the validation F1 simplicity margin, and generalized slightly better on the held-out test set.
-- Generated portfolio-ready EDA, modeling, threshold, contract sanity-check, and SHAP reports.
+- Generated portfolio-ready EDA, modeling, threshold, error analysis, business cost, retention ROI, and SHAP reports.
 - Added a local model training script and FastAPI prediction service without committing binary model artifacts.
 
 ## Quick Demo
@@ -121,11 +123,25 @@ XGBoost produced slightly stronger validation ROC-AUC, PR-AUC, and raw validatio
 
 Full modeling details are in [reports/modeling_summary.md](/Users/yun/projects/customer_churn_prediction/reports/modeling_summary.md).
 
+## Business Evaluation
+
+The model is evaluated as a retention decision-support system, not only as a classifier.
+
+Key business outputs:
+
+- Error analysis: [reports/error_analysis.md](/Users/yun/projects/customer_churn_prediction/reports/error_analysis.md)
+- Cost-sensitive threshold analysis: [reports/business_cost_analysis.md](/Users/yun/projects/customer_churn_prediction/reports/business_cost_analysis.md)
+- Retention strategy simulation: [reports/retention_strategy_simulation.md](/Users/yun/projects/customer_churn_prediction/reports/retention_strategy_simulation.md)
+
+Under the sample cost matrix, the business-value threshold is `0.10`, which prioritizes very high churn recall when false negatives are expensive. For campaign planning, targeting the top `30%` highest-risk customers captures `69.25%` of churners in the held-out test split and produces the highest simulated net value among the tested campaign sizes.
+
 ## Key Findings
 
 - Month-to-month contracts have much higher churn rates than one-year or two-year contracts.
 - Shorter tenure is strongly associated with churn risk.
 - Higher monthly charges and fiber optic internet service are associated with higher churn risk.
+- False positives often look like true churners: short tenure, high monthly charges, and month-to-month contracts.
+- False negatives tend to include churners with lower monthly charges or longer tenure, making them less obvious outreach targets.
 - SHAP explanations rank tenure, total charges, monthly charges, contract type, and internet service among the strongest model drivers.
 - SHAP is computed on a sampled validation subset, not the held-out test split, to keep explainability aligned with the validation-time model selection workflow.
 - Because this is observational customer data, model explanations should be used as decision support rather than causal proof.
@@ -149,12 +165,18 @@ customer_churn_prediction/
 │   ├── data_quality_summary.md
 │   ├── model_comparison.csv
 │   ├── modeling_summary.md
+│   ├── error_analysis.md
+│   ├── business_cost_analysis.md
+│   ├── retention_strategy_simulation.md
 │   ├── threshold_analysis.csv
 │   ├── tuning_results.csv
+│   ├── threshold_profit_analysis.csv
+│   ├── retention_strategy_simulation.csv
 │   └── figures/
 ├── scripts/
 │   ├── generate_iteration1_outputs.py
 │   ├── generate_iteration2_outputs.py
+│   ├── generate_iteration4_outputs.py
 │   └── train_model.py
 ├── src/
 │   └── churn_prediction/
@@ -196,6 +218,7 @@ Regenerate reports and figures:
 ```bash
 MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration1_outputs.py
 MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration2_outputs.py
+MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src:scripts python3 scripts/generate_iteration4_outputs.py
 ```
 
 ## Run the API Locally
@@ -275,3 +298,12 @@ Completed:
 - Added request and response schemas
 - Added sample prediction payload and API usage instructions
 - Kept model artifacts out of git
+
+### Iteration 4: Business Evaluation and Retention Strategy
+
+Completed:
+
+- Added model error analysis by prediction outcome
+- Added cost-sensitive threshold analysis with a configurable cost matrix
+- Added retention campaign ROI simulation for top-risk customer segments
+- Updated README business framing from model reporting to retention decision support
