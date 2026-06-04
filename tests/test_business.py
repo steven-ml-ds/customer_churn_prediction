@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 
 from churn_prediction.business import (
+    add_clv_priority_scores,
+    build_customer_segment_summary,
     build_prediction_outcomes,
     build_retention_strategy_table,
     build_threshold_value_table,
@@ -69,6 +71,53 @@ class BusinessEvaluationTest(unittest.TestCase):
         self.assertEqual(row["campaign_cost"], 40)
         self.assertEqual(row["expected_revenue_preserved"], 125)
         self.assertEqual(row["net_value"], 85)
+
+    def test_add_clv_priority_scores_estimates_value_and_ranks_customers(self):
+        scored = pd.DataFrame(
+            {
+                "customer_id": ["A", "B", "C"],
+                "churn": [1, 0, 1],
+                "churn_probability": [0.5, 0.8, 0.2],
+                "monthly_charges": [100, 20, 80],
+                "tenure": [12, 6, 24],
+                "total_charges": [1200, 120, 1920],
+            }
+        )
+
+        prioritized = add_clv_priority_scores(scored, expected_remaining_months=12)
+
+        self.assertEqual(prioritized["estimated_clv"].tolist(), [1200, 240, 960])
+        self.assertEqual(prioritized["risk_rank"].tolist(), [2, 1, 3])
+        self.assertEqual(prioritized["clv_priority_rank"].tolist(), [1, 2, 3])
+        self.assertEqual(prioritized["priority_tier"].tolist(), ["top_20", "top_50", "lower_priority"])
+
+    def test_build_customer_segment_summary_uses_risk_and_clv_quadrants(self):
+        scored = pd.DataFrame(
+            {
+                "customer_id": ["A", "B", "C", "D"],
+                "churn": [1, 0, 1, 0],
+                "churn_probability": [0.8, 0.7, 0.2, 0.1],
+                "estimated_clv": [1000, 100, 900, 200],
+            }
+        )
+
+        summary = build_customer_segment_summary(scored)
+
+        self.assertEqual(
+            summary["segment"].tolist(),
+            [
+                "high_value_high_risk",
+                "high_value_low_risk",
+                "low_value_high_risk",
+                "low_value_low_risk",
+            ],
+        )
+        high_value_high_risk = summary.loc[
+            summary["segment"] == "high_value_high_risk"
+        ].iloc[0]
+        self.assertEqual(high_value_high_risk["customers"], 1)
+        self.assertAlmostEqual(high_value_high_risk["churn_rate"], 1.0)
+        self.assertAlmostEqual(high_value_high_risk["avg_estimated_clv"], 1000)
 
 
 if __name__ == "__main__":
