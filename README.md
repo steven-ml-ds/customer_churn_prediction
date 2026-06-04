@@ -100,6 +100,7 @@ customer_churn_prediction/
 │   │   └── WA_Fn-UseC_-Telco-Customer-Churn.csv
 │   └── processed/
 ├── models/
+│   └── churn_model.joblib        # generated locally, not committed
 ├── notebooks/
 │   ├── 01_data_cleaning_eda.ipynb
 │   └── 02_modeling_explainability.ipynb
@@ -112,13 +113,18 @@ customer_churn_prediction/
 │   └── figures/
 ├── scripts/
 │   ├── generate_iteration1_outputs.py
-│   └── generate_iteration2_outputs.py
+│   ├── generate_iteration2_outputs.py
+│   └── train_model.py
 ├── src/
 │   └── churn_prediction/
+│       ├── api.py
 │       ├── data.py
 │       ├── explainability.py
 │       ├── features.py
-│       └── modeling.py
+│       ├── modeling.py
+│       └── serving.py
+├── examples/
+│   └── predict_request.json
 └── tests/
 ```
 
@@ -151,6 +157,49 @@ MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iter
 MPLCONFIGDIR=/private/tmp/churn_mpl PYTHONPATH=src python3 scripts/generate_iteration2_outputs.py
 ```
 
+## Run the API Locally
+
+Train and save the selected model artifact:
+
+```bash
+PYTHONPATH=src python3 scripts/train_model.py
+```
+
+This creates `models/churn_model.joblib`. The artifact is generated locally and intentionally ignored by git.
+
+Start the FastAPI server:
+
+```bash
+PYTHONPATH=src python3 -m uvicorn churn_prediction.api:app --reload
+```
+
+Check service health:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Run one prediction:
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  --data @examples/predict_request.json
+```
+
+Example response:
+
+```json
+{
+  "churn_probability": 0.8991,
+  "threshold": 0.54,
+  "prediction": 1,
+  "risk_label": "high",
+  "model_name": "logistic_regression",
+  "model_version": "iteration-2.1"
+}
+```
+
 ## Roadmap
 
 ### Iteration 1: Data Cleaning and EDA
@@ -177,11 +226,11 @@ Completed:
 
 ### Iteration 3: Serving and Portfolio Polish
 
-Planned:
+Completed:
 
-- Save the selected preprocessing and model pipeline
-- Build a FastAPI `/predict` endpoint
-- Add request and response schemas
-- Add sample prediction payloads
-- Add final business recommendations and API instructions
-- Keep model artifacts out of git unless intentionally versioned
+- Added reproducible model training script
+- Saved the selected preprocessing and model pipeline as a local generated artifact
+- Built FastAPI `/health` and `/predict` endpoints
+- Added request and response schemas
+- Added sample prediction payload and API usage instructions
+- Kept model artifacts out of git
