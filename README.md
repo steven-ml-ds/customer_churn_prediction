@@ -2,6 +2,30 @@
 
 Business-oriented machine learning case study for predicting Telco customer churn, explaining churn drivers, and translating model scores into retention actions.
 
+## Impact / Decision
+
+**Question:** Which Telco customers should retention call first, and is calling them worth it?
+
+**Decision this drives:** Rank all customers by expected value at risk and contact the
+top segment. At the cost-sensitive operating threshold, the **top 30% of customers by
+risk captures 69% of all churners** — so a retention team working a third of the base
+reaches roughly seven of every ten churners instead of three.
+
+**What it's worth:** Under the sample cost matrix (false negative ≫ false positive),
+the optimal contact threshold is **0.10**, not the neutral 0.54 reporting point. At that
+threshold the model trades precision (0.53) for recall (0.81) deliberately — missing a
+churner costs more than an unnecessary call. The CLV-weighted ranking keeps the same
+churn capture as risk-only ranking while steering effort toward higher-value accounts;
+the high-value/high-risk segment (472 customers, 49% observed churn) is the program's
+first call list.
+
+**Trust:** Raw scores are *not* presented as probabilities — Platt calibration cuts
+expected calibration error from **0.160 → 0.024**, so the ROI math above stands on
+calibrated risk, not raw model output.
+
+> Model: class-balanced Logistic Regression (chosen over XGBoost for explainability at
+> equal recall) · ROC-AUC 0.849 · served via FastAPI `/predict`.
+
 ## Overview
 
 This project goes beyond a classification score. It covers the full analysis path from data cleaning and EDA to model comparison, threshold tuning, SHAP explainability, FastAPI serving, retention ROI analysis, calibration review, CLV-weighted prioritization, and customer segmentation.
